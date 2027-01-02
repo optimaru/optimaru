@@ -6,7 +6,6 @@
 
 #include "vrp/model/demo_data.hpp"
 #include "vrp/model/domain.hpp"
-#include "vrp/score/calculation/score_calculator.hpp"
 #include "vrp/solver.hpp"
 
 using namespace vrp;
@@ -21,7 +20,7 @@ void solveRandomInstance(int visitCount, int vehicleCount, int seconds, bool rui
     VehicleRoutePlan plan = buildRandomInstance(visitCount, vehicleCount, /*seed=*/2);
 
     plan.rebuildUnassignedPool();
-    const Score initial = ScoreCalculator::score(plan);
+    const Score initial = calculateScore(plan);
     std::printf("  initial (all unassigned): %s\n", initial.str().c_str());
 
     Solver::Config config;

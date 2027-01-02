@@ -17,9 +17,9 @@
 #include "vrp/model/demo_data.hpp"
 #include "vrp/model/domain.hpp"
 #include "vrp/move/custom/group_moves.hpp"
-#include "vrp/score/calculation/score_calculator.hpp"
 #include "vrp/solver.hpp"
 #include "vrp/move/custom/visit_insertion.hpp"
+#include "vrp_reference.hpp"
 
 using namespace vrp;
 
@@ -768,16 +768,14 @@ void testCalculateScore() {
     const Score split = calculateScore(plan);
     check(split.hard <= -1000 && !split.feasible() && plan.score == split,
           "a split group is priced and stored in plan.score (" + split.str() + ")");
-    VehicleRoutePlan onCoreRules = plan;
-    check(ScoreCalculator::score(onCoreRules).hard > split.hard,
-          "which the four core constraints leave out (" + onCoreRules.score.str() + ")");
+    const Score ungrouped = vrp_reference::score(plan);
+    check(ungrouped.hard > split.hard,
+          "which the reference without groups leaves out (" + ungrouped.str() + ")");
 
-    // Without groups and vehicle limits the default assembly scores as the four core constraints.
     VehicleRoutePlan free = buildRandomInstance(24, 3, /*seed=*/13);
     Solver(stepLimited(1000)).solve(free);
-    VehicleRoutePlan again = free;
-    check(calculateScore(free) == ScoreCalculator::score(again),
-          "a plan without groups scores on the four core constraints");
+    check(calculateScore(free) == vrp_reference::score(free),
+          "a plan without groups scores as the reference");
 
     // Refuses what solve() refuses.
     VehicleRoutePlan stranger = buildRandomInstance(6, 2, /*seed=*/3);

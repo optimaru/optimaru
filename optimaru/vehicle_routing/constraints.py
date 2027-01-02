@@ -86,4 +86,4 @@ def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:
     Unknown names raise ValueError. It is the engine-level (hard, soft): medium is folded into soft at 10^9 per
     unit.
     """
-    return score_costs(costs, with_always_on(get_constraints(constraints), costs, ProfileForbiddenVisitCost))
+    return score_costs(costs, with_always_on(get_constraints(constraints), costs, _catalog.ProfileForbiddenVisitCost))
