@@ -90,10 +90,10 @@ These 4 constraints belong to the optimaru Enterprise edition, which the optimar
 
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
-| `resource_leveling_cost` | soft | none | Per renewable resource, the sum over time of the change in units used from one period to the next, so that crews and machines are used steadily rather than in peaks. One unit of cost is one unit of change; 0 means every resource is used at a constant level. |
-| `project_deadline_cost` | hard | `deadlines` | Periods a project finishes after its deadline in deadlines (on the schedule's clock). One unit of cost is one period late; 0 means every listed project meets its deadline. |
-| `weighted_project_delay_cost` | soft | `weights` | Each project's delay beyond its critical path, times its weight in weights (1 when not listed), so that important projects finish first. One unit of cost is one weighted period; 0 means no project is delayed. |
 | `job_time_window_cost` | hard | `earliest_starts`, `latest_ends` | Periods a job starts before its earliest start in earliest_starts, plus periods it ends after its latest end in latest_ends (both on the schedule's clock, by job index): a delivery of material that a job must wait for, or a milestone inside a project. One unit of cost is one period too early or too late; 0 means every listed job runs inside its window. |
+| `project_deadline_cost` | hard | `deadlines` | Periods a project finishes after its deadline in deadlines (on the schedule's clock). One unit of cost is one period late; 0 means every listed project meets its deadline. |
+| `resource_leveling_cost` | soft | none | Per renewable resource, the sum over time of the change in units used from one period to the next, so that crews and machines are used steadily rather than in peaks. One unit of cost is one unit of change; 0 means every resource is used at a constant level. |
+| `weighted_project_delay_cost` | soft | `weights` | Each project's delay beyond its critical path, times its weight in weights (1 when not listed), so that important projects finish first. One unit of cost is one weighted period; 0 means no project is delayed. |
 
 ## Starting from an existing solution
 
