@@ -42,7 +42,7 @@ Headers of the use cases' own moves that a build can reuse:
 | --- | --- |
 | `fl/move/custom/facility_plan.hpp`, `open_facility_move.hpp`, `resite_facilities_move.hpp` | shortlists, the add, pull and settle steps |
 | `ts/move/custom/team_count_targets.hpp` | team-count targets |
-| `es/move/custom/eligible_employees.hpp`, `window_swap.hpp` | eligible employees per shift, the window swap. Pass `noPenalizedEmployees()` and `noShiftsOf()`; a getter of your own returns a reference to a list that outlives the call |
+| `es/move/custom/eligible_employees.hpp`, `employee_window_swap_move.hpp` | eligible employees per shift, the window swap. Pass `noPenalizedEmployees()` and `noShiftsOf()`; a getter of your own returns a reference to a list that outlives the call |
 | `pjs/move/custom/serial_schedule.hpp` | the schedule decoder. `serialScheduleInOrder` checks its list only in debug builds, so validate outside input |
 
 ## Constructions of your own
