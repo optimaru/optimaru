@@ -12,7 +12,6 @@ from optimaru.tournament_scheduling.constraints import (
     Level,
     TeamConflictCost,
     TeamUnavailabilityCost,
-    assignment_count_imbalance_cost,
     confrontation_count_imbalance_cost,
     get_constraints,
     score,
@@ -34,20 +33,6 @@ def solve(constraints=None):
     schedule = build_schedule()
     ts.solve(schedule, config=step_limited(ts, 10_000), random_seed=1, constraints=constraints)
     return schedule.score
-
-
-def test_list_constraints_matches_the_spec_names():
-    """The core knows every spec's name."""
-    # Unit constraints first, then the two imbalance globals.
-    available = ts.list_constraints()
-    assert available == [
-        "team_conflict_cost",
-        "team_unavailability_cost",
-        "assignment_count_imbalance_cost",
-        "confrontation_count_imbalance_cost",
-    ]
-    for spec in get_constraints():
-        assert spec.name in available
 
 
 def test_default_constraints_reproduce_the_full_recompute():
@@ -84,41 +69,11 @@ def test_level_can_be_flipped():
     assert hard_level.soft == 0
 
 
-def test_module_level_instances_keep_every_default():
-    instances = (
-        team_conflict_cost,
-        team_unavailability_cost,
-        assignment_count_imbalance_cost,
-        confrontation_count_imbalance_cost,
-    )
-    for spec in instances:
-        assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
-    assert [spec.name for spec in instances] == ts.list_constraints()
-
-
 def test_the_spec_no_longer_shadows_the_unavailability_fact():
     """The fact class keeps its name; the constraint spec is TeamUnavailabilityCost."""
     assert ts.UnavailabilityPenalty is not TeamUnavailabilityCost
     assert ts.UnavailabilityPenalty.__module__ == ts._core.__name__
     assert TeamUnavailabilityCost.name == "team_unavailability_cost"
-
-
-def test_constraint_info_reports_the_cpp_defaults():
-    # disruption_cost is in no default set: it needs a reference plan.
-    rows = [row for row in ts.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == ts.list_constraints()
-    assert [
-        (row.default_level, row.default_weight, row.level_flippable, row.reward, row.default_enabled) for row in rows
-    ] == [
-        ("hard", 1.0, True, False, True),  # team_conflict_cost
-        ("hard", 1.0, True, False, True),  # team_unavailability_cost
-        ("medium", 1.0, True, False, True),  # assignment_count_imbalance_cost
-        ("soft", 1.0, True, False, True),  # confrontation_count_imbalance_cost
-    ]
-
-
-# The constraints with one raw cost per unit; the others have one total.
-UNIT_CONSTRAINTS = {"team_conflict_cost", "team_unavailability_cost"}
 
 
 def test_constraint_info_matches_the_raw_cost_metadata():
@@ -132,18 +87,20 @@ def test_constraint_info_matches_the_raw_cost_metadata():
             row.default_weight,
             row.default_level,
         )
-        assert (entry["level_flippable"], entry["reward"]) == (True, False)
-        assert entry["global"] == (row.name not in UNIT_CONSTRAINTS)
+        assert len(entry["costs"]) == (1 if entry["global"] else 7)
         assert (entry["name"], entry["label"]) == (row.name, "")  # one instance per name, no label
         assert entry["medium_fold"] == {"kind": "into_soft", "unit": ts.MEDIUM_SCALE}
     assert ts.MEDIUM_SCALE == 1e6
-    assert [row.name for row in ts.constraint_info() if row.default_level == "medium"] == [MEDIUM]
+    assert not raw["team_conflict_cost"]["global"] and raw[MEDIUM]["global"]
+    levels = {row.name: row.default_level for row in ts.constraint_info()}
+    assert (levels["team_conflict_cost"], levels["team_unavailability_cost"]) == ("hard", "hard")
+    assert (levels[MEDIUM], levels["confrontation_count_imbalance_cost"]) == ("medium", "soft")
 
 
 def test_weight_none_means_the_component_default():
     """weight=None scores like the explicit default weights."""
-    explicit = [type(spec)(weight=row.default_weight) for spec, row in zip(get_constraints(), ts.constraint_info())]
-    assert [spec.weight for spec in explicit] == [1, 1, 1, 1]
+    weights = {row.name: row.default_weight for row in ts.constraint_info()}
+    explicit = [type(spec)(weight=weights[spec.name]) for spec in get_constraints()]
     schedule = _solved()
     raw = ts.constraint_costs(schedule)
     assert score(raw) == score(raw, explicit)
@@ -373,13 +330,13 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
     assert _agrees(_zero_budget(_hand(), [pick]), expected)
 
 
-def test_only_the_scoped_constraint_reports_units():
-    """Only this constraint has "units", the teams with a fact. Without facts its literal offset charges nothing
+def test_the_scoped_constraint_reports_units():
+    """Its "units" are the teams with a fact. Without facts its literal offset charges nothing
     (on soft, because hard refuses it).
     """
     raw = ts.constraint_costs(_hand())
     assert raw["team_unavailability_cost"]["units"] == [0, 2]
-    assert all("units" not in entry for key, entry in raw.items() if key != "team_unavailability_cost")
+    assert "units" not in raw["team_conflict_cost"] and "units" not in raw[MEDIUM]
     pick = TeamUnavailabilityCost(level="soft", offset=5, clip=False)
     plain = ts.constraint_costs(_uneven_loads())
     assert plain["team_unavailability_cost"]["units"] == []

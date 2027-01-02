@@ -3,10 +3,13 @@
 
 #include <utility>
 
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver_config.hpp"
+#include "ts/catalog/moves.hpp"
 #include "ts/model/domain.hpp"
+#include "ts/score/constraint/common.hpp"
 
 namespace ts {
 
@@ -28,17 +31,15 @@ public:
         // from the kick). 0 = off.
         double ruin_recreate_as_move_weight = 0.0;
         int ruin_recreate_as_move_max_ruin = 12;
-        // The share of the steps that may draw TeamCountMove. 1 = all.
+        // The share of the steps that may draw a move of move/custom/. 1 = all.
         double custom_move_probability = 1.0;
 
         // Draw the new team of a change move only from those available that day and not playing
         // yet.
         bool value_hint = false;
 
-        // TeamCountMove: change the number of loaded teams in one move. Spreading the assignments
-        // over another number of teams can be a whole medium level better, and no change of a
-        // single assignment gets there.
-        bool team_count_moves = true;
+        // The moves of move/custom/, each with its own switch.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
     };
 
     Solver() = default;
@@ -59,6 +60,15 @@ public:
 
 private:
     Config config_;
+};
+
+// What a move's `from(context)` can read (optimaru/move/custom/own_moves.hpp).
+struct MoveContext {
+    const Solver::Config& config;
+    const TournamentSchedule& schedule;
+    // The assembly's counts, kept current with every move. nullptr when no constraint of the
+    // assembly uses them.
+    const TeamDays* days;
 };
 
 }  // namespace ts

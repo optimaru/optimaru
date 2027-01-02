@@ -164,11 +164,11 @@ class SolverConfig:
         """The share of the steps left by the built-in strategies that may draw TeamCountMove. Its weight is 0.02
         beside the small moves' 1, so at 1 it takes about one step in fifty.
         """
-        team_count: bool
-        """TeamCountMove: change the number of teams that play at all, in one step. Without it the search hardly
-        ever gets from one number of teams to another.
-        """
         # Written by scripts/catalog.py from cpp/*/move/custom/:
+        team_count: bool
+        """TeamCountMove: change the number of teams that play at all, in one step. Without it the search hardly ever
+        gets from one number of teams to another.
+        """
         # End of scripts/catalog.py
 
     custom_moves: CustomMoves

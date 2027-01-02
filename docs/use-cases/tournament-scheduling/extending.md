@@ -3,16 +3,18 @@
 Add a constraint to the tournament in six steps, from a change in Python to one that every solve uses by default.
 Each step is complete by itself: stop at the first one that does what you need.
 The engine's contracts are in [Extending a use case](../../extending.md);
-the model and its four constraints are in the [guide](README.md).
+the model and its constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | tests that work a case out by hand or list the constraints |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
+| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the term in the full recompute |
+| [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
+
+You write no name into a list. The build makes the lists of constraints and moves from the files (`scripts/catalog.py`), in the order of the file names.
 
 The example is `consecutiveDaysCost`: for every team, the pairs of its slots on two days in a row. It gives every team a day off between two matches. The figures below were measured on 0.20.0.
 
@@ -20,9 +22,9 @@ The example is `consecutiveDaysCost`: for every team, the pairs of its slots on 
 
 - A **unit** is one team; its **members** are the slots given to it. A slot without a team (`-1`) is in no unit and scores nothing.
 - A move changes one or two slots, so only the teams they leave and join are scored again.
-- The two hard constraints keep one cost per team. The two imbalance constraints compare teams or pairs, so they are **global**: one total each.
+- The hard constraints keep one cost per team. The imbalance constraints compare teams or pairs, so they are **global**: one total each.
 - Every solve searches on an assembly of these components (`cpp/ts/score/constraint/`): the default one, `defaultConstraints()`, or the ones you pass as `constraints=`. The moves and the speed are the same.
-- A default solve reports the score of the full recompute, `ScoreCalculator::score()` in `cpp/ts/score/calculation/score_calculator.cpp`: the four written out by hand. Tests check that both give the same score.
+- The full recompute, `ScoreCalculator::score()` in [`score_calculator.cpp`](../../../optimaru/tournament_scheduling/cpp/ts/score/calculation/score_calculator.cpp), scores a finished schedule with the same components, built from nothing. The tests compare the incremental score with it.
 - The two hard constraints share `TeamDays` (`common.hpp`): how many slots each team holds on each day, kept current with every move.
 - `TeamCountMove` aims for the team counts that suit the two imbalance constraints at their default weights (`idealPenaltyFor()`), whatever the assembly holds. The assembly's score then accepts or refuses the result.
 
@@ -118,15 +120,7 @@ Rules for the component:
 - The weight is in units of that level. The engine applies the 10^6 of the medium level (`kMediumFold` in [`domain.hpp`](../../../optimaru/tournament_scheduling/cpp/ts/model/domain.hpp)), so no weight carries it.
 - A hard constraint returns whole numbers: a hard contribution is rounded.
 
-**2. The assembly**, `cpp/ts/constraints.hpp`: include the header, and add one line to `defaultConstraints()` after `TeamUnavailabilityCost`:
-
-```cpp
-    assembly.emplace<ConsecutiveDaysCost>();
-```
-
-Python sees only constraints listed here. At weight 0 it changes no default score. The catalog lists the unit constraints first, so this one is the third row wherever its line goes.
-
-**3. The Python spec**, `optimaru/tournament_scheduling/_constraints/consecutive_days_cost.py`:
+**2. The Python spec**, `optimaru/tournament_scheduling/_constraints/consecutive_days_cost.py`:
 
 ```python
 from ..._constraint import Constraint
@@ -148,7 +142,7 @@ class ConsecutiveDaysCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in `optimaru/tournament_scheduling/constraints.py`: the import `from ._constraints.consecutive_days_cost import ConsecutiveDaysCost`, `consecutive_days_cost = ConsecutiveDaysCost()` with the other instances, that instance in `_DEFAULTS` after `team_unavailability_cost` (`_DEFAULTS` is in catalog order), and both names in `__all__`.
+The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score.
 
 Build and use it (`get_constraints` is from step 1):
 
@@ -156,6 +150,8 @@ Build and use it (`get_constraints` is from step 1):
 export OPTIMARU_USE_CASES=tournament_scheduling
 uv sync                                    # rebuilds optimaru.tournament_scheduling._core
 ```
+
+The build also rewrites `optimaru/tournament_scheduling/_catalog.py`, which imports the class and makes its instance `consecutive_days_cost`. Commit that file with yours.
 
 ```python
 from optimaru.tournament_scheduling.constraints import ConsecutiveDaysCost
@@ -176,46 +172,76 @@ The engine calls `cost()` again for the team a slot leaves and the team it joins
 
 ## 3. Check it
 
-**Cases worked out by hand**, in `verifyRawCostsByHand()` of `tests/tournament_scheduling/cpp/ts_plugin_test.cpp`. `makeBase()` gives day `d` the date `d`:
+**A test file of its own**, `tests/tournament_scheduling/test_consecutive_days_cost.py`: cases worked out by hand, one of them free of cost, and a solve that compares every score with a full recompute.
 
-```cpp
-    {  // consecutiveDaysCost: T0 on D0, D1, D2 has 2 pairs, T1 on D3, D4 has 1.
-        TournamentSchedule positive = makeBase(/*teams*/ 2, /*days*/ 5);
-        for (int day : {0, 1, 2}) addAssignment(positive, day, 0);
-        for (int day : {3, 4}) addAssignment(positive, day, 1);
-        checkRaw("consecutiveDaysCost: 2 and 1 pairs", positive, "consecutiveDaysCost", {2.0, 1.0});
-        // Neighbours in the list, not in time: D1 is dateIndex 2.
-        TournamentSchedule zero = makeBase(/*teams*/ 2, /*days*/ 2);
-        zero.days[1].dateIndex = 2;
-        addAssignment(zero, 0, 0);
-        addAssignment(zero, 1, 0);
-        checkRaw("consecutiveDaysCost: a day off between", zero, "consecutiveDaysCost", {0.0, 0.0});
-    }
+```python
+"""consecutive_days_cost: worked out by hand, and its incremental score against a full recompute."""
+
+import pytest
+
+import optimaru.tournament_scheduling as ts
+from optimaru.tournament_scheduling.constraints import ConsecutiveDaysCost, get_constraints, score
+
+OTHERS = [spec for spec in get_constraints() if spec.name != "consecutive_days_cost"]
+
+
+def played(slots, dates=(0, 1, 2, 3, 4)):
+    """Two teams; every slot is (day, team), where a day is a position in `dates`."""
+    return ts.TournamentSchedule(
+        [ts.Team("A"), ts.Team("B")],
+        [ts.Day(date) for date in dates],
+        [],
+        [ts.TeamAssignment(i, day, team=team) for i, (day, team) in enumerate(slots)],
+    )
+
+
+@pytest.mark.parametrize(
+    ("schedule", "costs"),
+    [
+        (played([(0, 0), (1, 0), (2, 0), (3, 1), (4, 1)]), [2, 1]),
+        (played([(0, 0), (2, 0), (4, 0), (1, 1)]), [0, 0]),
+        (played([(0, 0), (1, 0)], dates=(0, 2)), [0, 0]),  # neighbours in the list, not in time
+    ],
+)
+def test_the_cost_by_hand(schedule, costs):
+    assert ts.constraint_costs(schedule)["consecutive_days_cost"]["costs"] == costs
+
+
+def test_it_counts_once_it_has_a_weight():
+    schedule = played([(0, 0), (1, 0), (2, 0), (4, 0)])
+    raw = ts.constraint_costs(schedule)
+    assert score(raw) == (0, 0)
+    assert score(raw, [*OTHERS, ConsecutiveDaysCost(weight=3)]) == (0, -6)
+
+
+def test_a_solve_keeps_the_score_right():
+    config = ts.SolverConfig()
+    config.stop.step_limit = 2_000
+    picks = [*OTHERS, ConsecutiveDaysCost(weight=2)]
+    schedule = played([(day, -1) for day in range(4)])
+    ts.solve(schedule, config=config, constraints=picks, full_assert=True)
+    assert (schedule.score.hard, schedule.score.soft) == (0, 0)  # the two teams take turns
 ```
-
-Add a weighted score in `verifyPartialAssemblies()`: T0 on days 0, 1, 2 and 4, `calculator.emplace<ConsecutiveDaysCost>(1.0)`, expected `0hard/-2soft`.
 
 ```sh
+uv run pytest -q tests/tournament_scheduling tests/test_constraints_contract.py
 cmake -B build -DOPTIMARU_USE_CASES=tournament_scheduling && cmake --build build -j
-ctest --test-dir build --output-on-failure
+ctest --test-dir build --output-on-failure        # ts_test and ts_plugin_test
 ```
 
-**The lists of constraints.** The tests list every constraint, so they fail until you add the fifth:
+The other tests find the new constraint by themselves. `ts_plugin_test` walks at random with every constraint at a weight and compares the score with a fresh calculation.
 
-| File | What to add |
-| --- | --- |
-| `ts_plugin_test.cpp` | the two counts of 4 (`verifyConstraintTotals()`, `verifyCatalog()`); the globals move to `rows[3]` and `rows[4]`. `rowIs()` expects a constraint that is on by default, so check the fields of the new row directly (`!rows[2].default_enabled`) |
-| `tests/tournament_scheduling/test_constraint_specs.py` | the name, the instance, the row `("soft", 0.0, True, False, False)`, the name in `UNIT_CONSTRAINTS`, and `[1, 1, 0, 1, 1]` in `test_weight_none_means_the_component_default` |
-| [README.md](README.md) | the row in the constraint table, equal to `ts.constraint_info()`, and the text that says which are on by default |
-| `constraints.py` | the docstring's "every default is 1" |
+**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `ts.constraint_info()`, and a line to `CHANGELOG.md`.
 
-**Incremental against full.** Solve with every score checked against a full recompute. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
+A maintainer adds the constraint to the independent scorer, `tests/tournament_scheduling/reference_tournament_scheduling.py`, after your pull request.
+
+**On a schedule of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
 ts.solve(generate_demo_data(), time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
 ```
 
-Give the constraint a weight here. At weight 0 a stale cost scores the same and nothing fails.
+Give the constraint a weight here, as `picks` does. At weight 0 a stale cost scores the same and nothing fails.
 
 ## 4. Make it cheaper per move
 
@@ -274,57 +300,12 @@ A `MemberChangeGlobalConstraint` with a count per (team, date) would need no pas
 
 ## 5. Put it on the default path
 
-Do this when every solve should use the constraint. `ts_plugin_test` and `ts_test` fail from the moment the weight is not 0 until the full recompute adds the constraint too.
+Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 1.0;`. What states a score at the defaults changes with it:
 
-**1. The weight**, in the component: `static constexpr double kDefaultWeight = 1.0;`. It must be a whole number, because the full recompute weighs in `int64`: `kHardWeight<>`, `kMediumWeight<>` and `kSoftWeight<>` in `common.hpp` do not compile otherwise, nor for a constraint on another level.
-
-**2. The neighbours of a day.** The full recompute counts per (team, day), so it needs the days one date away. Add a static function to the component, after `delta_cost()`:
-
-```cpp
-    // Per day: the days whose dateIndex differs from its own by one. For the full recompute.
-    static std::vector<std::vector<int>> neighbourDays(const TournamentSchedule& schedule) {
-        std::vector<std::vector<int>> neighbours(schedule.days.size());
-        for (std::size_t day = 0; day < schedule.days.size(); ++day) {
-            for (std::size_t other = 0; other < schedule.days.size(); ++other) {
-                const int gap = schedule.days[day].dateIndex - schedule.days[other].dateIndex;
-                if (gap == 1 || gap == -1) neighbours[day].push_back(static_cast<int>(other));
-            }
-        }
-        return neighbours;
-    }
-```
-
-**3. The full recompute**, in `ScoreCalculator::score()` after the confrontation unfairness, from the per-(team, day) counts `cellCnt`. Then add the weighted total to the soft penalty:
-
-```cpp
-    // consecutiveDaysCost, each pair of days once.
-    std::int64_t consecutivePairs = 0;
-    const std::vector<std::vector<int>> neighbours = ConsecutiveDaysCost::neighbourDays(schedule);
-    for (int d = 0; d < dayCount; ++d) {
-        for (int next : neighbours[d]) {
-            if (next < d) continue;
-            for (int t = 0; t < teamCount; ++t) {
-                consecutivePairs += static_cast<std::int64_t>(
-                                            cellCnt[static_cast<std::size_t>(t) * dayCount + d]) *
-                                    cellCnt[static_cast<std::size_t>(t) * dayCount + next];
-            }
-        }
-    }
-```
-
-```cpp
-    score.soft = combinedSoft(
-            static_cast<double>(kMediumWeight<AssignmentCountImbalanceCost>) * medium,
-            static_cast<double>(kSoftWeight<ConfrontationCountImbalanceCost>) * soft +
-                    static_cast<double>(kSoftWeight<ConsecutiveDaysCost> * consecutivePairs));
-```
-
-**4. What states a score at the defaults**, and changes with it
-
-- The row and the weights of step 3.
-- Hand-computed scores that put a team on two days in a row, in `ts_test.cpp`, `test_constraints.py`, `verifyMediumLevel()` of `ts_plugin_test.cpp` and `test_the_medium_level_folds_into_soft_at_1e6`.
-- `verifyTeamCountMove()` in `ts_test.cpp` and `ts_plugin_test.cpp`: its best schedule has four teams that play every day, which this constraint charges. A default constraint that pulls against the two imbalance constraints is worth teaching `idealPenaltyFor()` in `move/custom/team_count_targets.hpp`.
-- The tables and the counts ("four", "2 hard + 1 medium + 1 soft") in [README.md](README.md), [python.md](python.md), `constraints.py`, `__init__.py`, `_core.pyi`, `score_calculator.hpp` and `common.hpp`.
+- Expected scores in `ts_test.cpp`, `ts_plugin_test.cpp` and the Python tests, and the check of step 3 that says the constraint is off.
+- `verifyTeamCountMove()` in `ts_test.cpp` and `ts_plugin_test.cpp`: its best schedule has four teams that play every day, which this constraint charges. A default constraint that pulls against the imbalance constraints is worth teaching `idealPenaltyFor()` in `move/custom/team_count_targets.hpp`.
+- The independent scorer, `tests/tournament_scheduling/reference_tournament_scheduling.py`, which the tests compare the default score with.
+- The tables in [README.md](README.md) and [python.md](python.md), the C++ comments and the Python docstrings, which say weight 0.
 - The published results of [`benchmarks/tournament-scheduling`](../../../benchmarks/tournament-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
@@ -401,14 +382,12 @@ uv run tournament-scheduling-compare --seconds 10 --workers 8
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/ts/score/constraint/<subject>_cost.hpp` | new | | table, delta | weight, `neighbourDays()` |
-| `cpp/ts/constraints.hpp` | include, `emplace` | | | |
-| `_constraints/consecutive_days_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
-| `tests/tournament_scheduling/cpp/ts_plugin_test.cpp` | | two cases, counts | | the row, medium fixtures, team-count instance |
-| `tests/tournament_scheduling/test_constraint_specs.py` | | lists | | the row, the weights |
-| `docs/use-cases/tournament-scheduling/README.md`, `python.md` | | table row | | defaults, counts |
-| `cpp/ts/score/calculation/score_calculator.cpp` | | | | the term |
-| `tests/tournament_scheduling/cpp/ts_test.cpp`, `test_constraints.py` | | | | expected scores, team-count instance |
+| `cpp/ts/score/constraint/<subject>_cost.hpp` | new | | table, delta | weight |
+| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
+| `_catalog.py` | rewritten by the build | | | |
+| `tests/tournament_scheduling/test_<subject>_cost.py` | | new | | expected scores |
+| `docs/use-cases/tournament-scheduling/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| the other tests in `tests/tournament_scheduling/`, the reference scorer | | | | expected scores, cases |
 | `benchmarks/tournament-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

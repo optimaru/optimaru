@@ -11,7 +11,6 @@
 #include "optimaru/settings.hpp"
 #include "ts/constraints.hpp"
 #include "ts/score/calculation/score_calculator.hpp"
-#include "ts/move/custom/team_count_move.hpp"
 
 // A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("ts/ext/moves.hpp")
@@ -21,10 +20,6 @@
 namespace ts {
 
 namespace {
-
-// TeamCountMove's weight beside 1 for change and swap together: one step in fifty (tuned on the
-// benchmark at 30 s). At a higher weight it takes the steps that settle the schedule.
-constexpr double kTeamCountWeight = 0.02;
 
 // The engine configuration of every start.
 optimaru::Settings buildEngineConfig(const Solver::Config& config,
@@ -42,16 +37,6 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
     engineConfig.strategies.descent_weight = config.descent_weight;
     engineConfig.custom_moves.share = config.custom_move_probability;
     return engineConfig;
-}
-
-// Registers the use case's own moves (config.custom_moves in Python). To add one: write it in
-// move/custom/ and register it here, behind a switch of the Config.
-void registerMoves(optimaru::Solver<TournamentSchedule>& engine, const Solver::Config& config,
-                   const TournamentSchedule& schedule, const TeamDays* days) {
-    if (config.team_count_moves && days != nullptr) {
-        auto teamCount = makeTeamCountMove(schedule, days);
-        if (teamCount) engine.add_move_operator(std::move(teamCount), kTeamCountWeight);
-    }
 }
 
 // Change values from TeamDays: uniform among the teams that are available on the assignment's day
@@ -78,15 +63,15 @@ void search(const Solver::Config& config, TournamentSchedule& schedule,
             optimaru::DecomposedObjective<TournamentSchedule>& calculator) {
     optimaru::Settings engineConfig = buildEngineConfig(config, schedule);
 
-    // The value hint and TeamCountMove read the counts of TeamDays. An assembly without both hard
-    // constraints has no such context, and is searched without them.
+    // The value hint and TeamCountMove read the counts of TeamDays. An assembly without a
+    // constraint that uses them has no such context, and is searched without the two.
     const TeamDays* days = calculator.shared_context<TeamDays>();
     if (config.value_hint && days != nullptr)
         engineConfig.selection.value_hint = availableTeamHint(schedule, days);
 
     optimaru::Solver<TournamentSchedule> engine(std::move(engineConfig));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
-    registerMoves(engine, config, schedule, days);
+    optimaru::add_own_moves(engine, config, MoveContext{config, schedule, days});
     engine.solve(schedule, calculator);
 }
 
