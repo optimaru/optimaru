@@ -3,18 +3,20 @@
 Add a constraint to pickup and delivery in six steps, from a change in Python to one that every solve uses by default.
 Each step is complete by itself: stop at the first one that does what you need.
 The engine's contracts are in [Extending a use case](../../extending.md);
-the model and its twenty-four constraints are in the [guide](README.md).
+the model and its constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | tests |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
+| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the full recompute |
+| [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
-The example is `rideTimeCost`: the seconds each request spends on board, from leaving its pickup to reaching its dropoff. No existing constraint prices that.
+You write no name into a list. The build makes the lists of constraints and moves from the files (`scripts/catalog.py`), in the order of the file names. Bin packing works the same way, and the draft pull request [Example of adding a cost](https://github.com/optimaru/optimaru/pull/376) shows all the files there.
+
+The example is `rideTimeCost`: the seconds each request spends on board, from leaving its pickup to reaching its dropoff. No constraint of this engine prices that. (The Enterprise `max_ride_time_cost` prices the seconds over a limit.)
 
 ## How a plan is scored
 
@@ -22,9 +24,9 @@ The example is `rideTimeCost`: the seconds each request spends on board, from le
 - A move changes one or two routes, so only those are scored again. A **global** constraint looks across routes and is told about every changed one: the three coupling constraints (both stops routed, same vehicle, pickup first), `unassigned_requests_cost` and `request_group_cost`.
 - Every solve scores on an assembly of components (`cpp/pdp/score/constraint/`): the default one, `defaultConstraints()`, or the ones you pass as `constraints=`.
 - Before a move is made, the engine asks what the changed routes would cost (a **move preview**). It hands over each candidate route as pieces of the routes that exist. A rejected move is never written.
-- Fifteen of the twenty-four read one shared context, `RouteWalks` ([`route_walks.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/route_walks.hpp)): the driving, end time, lateness and load along every route. It walks a candidate once, from the first stop that differs.
+- Most of them read one shared context, `RouteWalks` ([`route_walks.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/route_walks.hpp)): the driving, end time, lateness and load along every route. It walks a candidate once, from the first stop that differs.
 - A constraint says in `costsNothingOn(vehicle)` when a vehicle can cost nothing, for example because it does not set the limit. The engine then never asks it about that vehicle.
-- `ScoreCalculator` (`cpp/pdp/score/calculation/score_calculator.cpp`) recomputes from nothing the seven constraints every plan has: `vehicle_capacity_cost`, `max_end_time_cost`, the three coupling constraints, `unassigned_requests_cost` and `travel_time_cost`. `pdp_plugin_test` compares it with the assembly on plans that use no other field.
+- The full recompute, `calculateScore()` in `cpp/pdp/solver.cpp`, scores a finished plan with the same components, built from nothing. The tests compare the incremental score with it.
 
 ## 1. Change a constraint that exists
 
@@ -51,7 +53,7 @@ raw = pdp.constraint_costs(plan, picks)  # raw cost of every constraint, per veh
 print(score(raw, picks))                 # the (hard, soft) those picks give this plan, medium folded in
 ```
 
-[Constraints: names and knobs](../../constraints.md) explains `weight`, `level`, `exponent`, `offset` and `clip`. The [table in the guide](README.md#constraints) shows which of the twenty-four wait for a weight or a field: check it before you write a new one.
+[Constraints: names and knobs](../../constraints.md) explains `weight`, `level`, `exponent`, `offset` and `clip`. The [table in the guide](README.md#constraints) shows which constraints wait for a weight or a field: check it before you write a new one.
 
 ## 2. A new constraint from one function
 
@@ -125,15 +127,7 @@ Rules for the component:
 - A medium weight is in medium units (`unassignedRequestsCost`: 1 per minute of service left out). The domain folds medium into the engine's score itself, as `medium * 10^9 + soft` (`kMediumFold` in `domain.hpp`).
 - A hard constraint returns whole numbers: a hard contribution is rounded per vehicle. Choose its weight against `ScoreCalculator::kCouplingPenalty` (1000: the couplings, required vehicle, groups) and `ScoreCalculator::kPinnedPenalty` (10^12: pinned stops).
 
-**2. The assembly**, `cpp/pdp/constraints.hpp`: include the header and add one line at the end of `defaultConstraints()`:
-
-```cpp
-    assembly.emplace<RideTimeCost>();
-```
-
-Python sees only constraints listed here. At weight 0 it changes no default score. The catalog lists the unit constraints first and the globals after them, so the new one follows `profilePreferredRequestCost`.
-
-**3. The Python spec**, `optimaru/pickup_delivery/_constraints/ride_time_cost.py`:
+**2. The Python spec**, `optimaru/pickup_delivery/_constraints/ride_time_cost.py`:
 
 ```python
 from ..._constraint import Constraint
@@ -157,14 +151,16 @@ class RideTimeCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in `optimaru/pickup_delivery/constraints.py`: the import `from ._constraints.ride_time_cost import RideTimeCost`, `ride_time_cost = RideTimeCost()` with the other instances, that instance in `_DEFAULTS` after `profile_preferred_request_cost`, and both names in `__all__`.
+The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score.
 
 Build and use it (`pdp` and `get_constraints` are from step 1):
 
 ```sh
 export OPTIMARU_USE_CASES=pickup_delivery
-uv sync --reinstall-package optimaru       # rebuilds optimaru.pickup_delivery._core
+uv sync                                    # rebuilds optimaru.pickup_delivery._core
 ```
+
+The build also rewrites `optimaru/pickup_delivery/_catalog.py`, which imports the class and makes its instance `ride_time_cost`. Commit that file with yours.
 
 ```python
 from optimaru.pickup_delivery.constraints import RideTimeCost
@@ -180,39 +176,69 @@ raw = pdp.constraint_costs(plan, picks)
 print(sum(raw["ride_time_cost"]["costs"]), sum(raw["travel_time_cost"]["costs"]))
 ```
 
-This prints 99,762 seconds on board and 19,769 of driving. At weight 0 the same solve leaves 247,373 seconds on board and drives 15,926 (0.20.0).
+This prints 96,370 seconds on board and 19,905 of driving. At weight 0 the same solve leaves 231,522 seconds on board and drives 15,394 (0.22.0).
 
 ## 3. Check it
 
-**Cases worked out by hand**, in `verifyRawCostsByHand()` of `tests/pickup_delivery/cpp/pdp_plugin_test.cpp`. Their plan, `buildHandInstance()`, has four stops 100 s apart on a line, with 60 s of service each. Vehicle 0 serves p1 d1 p2 d2 and arrives at 100, 260, 420 and 580. `byHand()` takes a positive and a zero case, each with the raw cost of vehicle 0, vehicle 1 and the pool:
+**A test file of its own**, `tests/pickup_delivery/test_ride_time_cost.py`: cases worked out by hand, one of them free of cost, and a solve that compares every score with a full recompute.
 
-```cpp
-    // On board from 160 to 260 and from 480 to 580.
-    byHand(
-            "rideTimeCost", keep, {200.0, 0.0, 0.0},
-            [](PdpRoutePlan& p) { p.vehicles[0].nodeIndices.clear(); }, none);
-    // d1 before p1: r1 counts nothing. r2 is on board from 680 to 780.
-    byHand(
-            "rideTimeCost", [](PdpRoutePlan& p) { p.vehicles[0].nodeIndices = {1, 0, 2, 3}; },
-            {100.0, 0.0, 0.0}, [](PdpRoutePlan& p) { p.vehicles[0].nodeIndices = {1, 0}; }, none);
+```python
+"""ride_time_cost: worked out by hand, and its incremental score against a full recompute."""
+
+import pytest
+
+import optimaru.pickup_delivery as pdp
+from optimaru.pickup_delivery.constraints import RideTimeCost, get_constraints
+
+from .._settings import step_limited
+
+
+def line_plan(route):
+    """p1 d1 p2 d2 at places 1 to 4, 100 s apart, with 60 s of service each. The vehicle leaves place 0 at 0."""
+    seconds = [[100 * abs(a - b) for b in range(5)] for a in range(5)]
+    stops = enumerate(["p1", "d1", "p2", "d2"])
+    nodes = [pdp.Node(name, i + 1, 0, 10_000, 60, i // 2, i % 2 == 0) for i, name in stops]
+    requests = [pdp.Delivery("r1", 0, 1, 4), pdp.Delivery("r2", 2, 3, 4)]
+    vehicle = pdp.Vehicle("V", 10, 0, 0)
+    vehicle.node_indices = route
+    places = [pdp.Location(0, 0)] * 5
+    plan = pdp.PdpRoutePlan("line", places, [vehicle], nodes, requests, durations=[seconds], distances=[seconds])
+    plan.rebuild_unassigned_pool()
+    return plan
+
+
+@pytest.mark.parametrize(
+    ("route", "on_board"),
+    [
+        ([0, 1, 2, 3], 200),  # r1 from 160 to 260, r2 from 480 to 580
+        ([1, 0, 2, 3], 100),  # d1 before p1: only r2 counts, from 680 to 780
+        ([1, 0], 0),
+    ],
+)
+def test_the_cost_by_hand(route, on_board):
+    costs = pdp.constraint_costs(line_plan(route))["ride_time_cost"]["costs"]
+    assert costs == [on_board, 0]  # the vehicle, the unassigned stops
+
+
+def test_a_solve_keeps_the_score_right():
+    others = [spec for spec in get_constraints() if spec.name != "ride_time_cost"]
+    config = step_limited(pdp, 2_000)
+    config.run.full_assert = True
+    plan = pdp.solve(line_plan([]), config=config, constraints=[*others, RideTimeCost(weight=1)])
+    assert plan.score.soft == -600  # p1 d1 p2 d2: 400 s of driving and 200 s on board
 ```
 
 ```sh
-cmake -B build -DOPTIMARU_USE_CASES=pickup_delivery && cmake --build build -j
-ctest --test-dir build --output-on-failure     # pdp_test, pdp_plugin_test, pdp_request_moves_test
 uv run pytest -q tests/pickup_delivery tests/test_constraints_contract.py
+cmake -B build -DOPTIMARU_USE_CASES=pickup_delivery && cmake --build build -j
+ctest --test-dir build --output-on-failure     # this use case's: pdp_test, pdp_plugin_test, pdp_request_moves_test
 ```
 
-**The lists of constraints.** The tests list every constraint, so they fail until you add the new one:
+The other tests find the new constraint by themselves. `pdp_plugin_test` walks at random with every constraint at a weight, and compares each vehicle's cost with a fresh calculation and every preview with the score after the move.
 
-| File | What to add |
-| --- | --- |
-| `tests/pickup_delivery/cpp/pdp_plugin_test.cpp` | in `verifyCatalog()`, the count and the row `rowIs<RideTimeCost>(rows[19], "rideTimeCost", Level::Soft, 0.0, false)`. The five globals become rows 20 to 24 |
-| `tests/pickup_delivery/test_constraint_specs.py` | the list in `test_list_constraints_matches_the_spec_names`, and `EXPECTED_INFO` |
-| [README.md](README.md) | the row in the constraint table, equal to `pdp.constraint_info()` |
-| `constraints.py`, `_core.pyi`, `common.hpp`, `constraints.hpp`, `examples/pickup-delivery.ipynb` | the counts and lists in the text |
+**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `pdp.constraint_info()`, and a line to `CHANGELOG.md`.
 
-**Incremental against full.** Solve with every score checked against a full recompute, and every preview against the score after the move. A difference raises `RuntimeError` ("Score corruption: ..."):
+**On a problem of your own**, solve with every score checked the same way, and every preview against the score after the move. A difference raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
 pdp.solve(plan, time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
@@ -240,7 +266,7 @@ The component of step 2 gets each candidate route written out and walks all of i
 
 [Adding a cost](../../adding-a-cost.md#2-the-component) says what each of these functions promises.
 
-**The example.** Ride time looks back from every dropoff to its pickup, so the shared walk cannot carry it as a sum. What can go is the vector it allocates in each call. This version keeps one slot per request (`mutable`, since `cost()` is `const`):
+**The example.** Ride time looks back from every dropoff to its pickup, so the shared walk cannot carry it as a sum. What can go is the vector it allocates in each call. This version keeps one slot per request (`mutable`, since `cost()` is `const`; include `<limits>` and `<vector>`):
 
 ```cpp
     void on_reset(const PdpRoutePlan& plan) override {
@@ -275,34 +301,14 @@ private:
 
 ## 5. Turn it on by default
 
-Do this when every solve should use the constraint. The search follows the weight by itself. The full recompute must follow too when the constraint costs something on a plan that sets no extra field, as this one does: `verifyAssemblyParity()`, `verifyIncremental()` and `verifyMediumLevel()` of `pdp_plugin_test` fail until both agree.
+Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 1.0;`. What states a score at the defaults changes with it:
 
-**1. The weight**, in the component: `static constexpr double kDefaultWeight = 1.0;`. It must be a whole number, because the full recompute adds in `int64`.
-
-**2. The full recompute**, `cpp/pdp/score/calculation/score_calculator.cpp`: include the header, read the weight into a `kRideWeight` next to `kTravelWeight`, add the weight and the level to the two `static_assert`s, and add the term to `ScoreCalculator::score()`:
-
-```cpp
-    // rideTimeCost: the requests whose stops are on one vehicle, pickup first.
-    for (const Delivery& delivery : plan.deliveries) {
-        const Node& pickup = plan.nodes[static_cast<std::size_t>(delivery.pickupNodeIndex)];
-        const Node& dropoff = plan.nodes[static_cast<std::size_t>(delivery.dropoffNodeIndex)];
-        if (pickup.vehicleIndex < 0 || pickup.vehicleIndex != dropoff.vehicleIndex) continue;
-        if (position[static_cast<std::size_t>(delivery.pickupNodeIndex)] >
-            position[static_cast<std::size_t>(delivery.dropoffNodeIndex)])
-            continue;
-        const Seconds leftAt =
-                std::max(pickup.arrivalTime, pickup.minStartTime) + pickup.serviceDuration;
-        score.soft -= kRideWeight * (dropoff.arrivalTime - leftAt);
-    }
-```
-
-**3. What states a default score**, and changes with it
-
-- The row in `verifyCatalog()`, and `EXPECTED_INFO`.
+- The checks against `pdp_reference::score` (`tests/pickup_delivery/cpp/pdp_reference.hpp`), an independent recompute of the capacities, windows, couplings, unassigned requests and driving times, if the constraint costs something on their plans. Ride time does: add its cost there.
+- `pdp_plugin_test` also asks that its random walk reaches a cost above 0 for every constraint that is on. Ride time does. A constraint that reads a new field needs that field in `busyInstance()`.
 - Checks that expect driving to be the whole soft score, in `pdp_test`, `pdp_plugin_test` and `tests/pickup_delivery/test_solve.py`.
 - `pdp_request_moves_test`: with ride time priced, the check that the request moves reach better plans in the same number of steps does not hold on its five seeds.
-- The constraint table and the score text in [README.md](README.md), [python.md](python.md), the C++ comments and the Python docstrings, and `CHANGELOG.md`.
-- The CP-SAT model of the benchmark ([`constraints.py`](../../../benchmarks/pickup-delivery/cpsat/pickup_delivery_cpsat/model/constraints.py)): add a plugin that subclasses the spec to `REGISTRY`, or the name to `ENGINE_ONLY` in `cpsat/tests/test_solve.py` and `test_model.py`.
+- The constraint table and the score text in [README.md](README.md), [python.md](python.md), the Python docstrings, and `CHANGELOG.md`.
+- The CP-SAT model of the benchmark ([`constraints.py`](../../../benchmarks/pickup-delivery/cpsat/pickup_delivery_cpsat/model/constraints.py)): add a plugin that subclasses the spec to `REGISTRY`, or the name to `ENGINE_ONLY` in `cpsat/tests/test_solve.py`.
 - The benchmark passes its own lists (`ENGINE_CONSTRAINTS`, `CPSAT_CONSTRAINTS` in `cpsat/pickup_delivery_cpsat/public_benchmark.py`), so a new default enters it only when both lists and the CP-SAT model have it.
 
 ## 6. Measure
@@ -334,12 +340,12 @@ Measured on this instance (100 requests, 10 vehicles; optimaru 0.20.0, one threa
 
 | Assembly | Thousand steps per second |
 | --- | --- |
-| twenty-four constraints, default | 91.7 |
-| twenty-four constraints, picked | 92.6 |
+| the defaults | 91.7 |
+| the defaults, picked | 92.6 |
 | + the example at weight 0 | 93.9 |
 | + the example of step 2 at weight 0.1 | 81.0 |
 | + the example of step 4 at weight 0.1 | 85.8 |
-| twenty-five constraints by default (step 5) | 80.6 |
+| the example on by default (step 5) | 80.6 |
 
 Compare two rates only when both solves end on the same score, as steps 2 and 4 do. Other rows visit other plans.
 
@@ -360,13 +366,11 @@ For a constraint that is on by default, `./build/pickup_delivery/pdp_demo 60 6 1
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/pdp/score/constraint/<subject>_cost.hpp` | new | | `on_reset`, slots | weight |
-| `cpp/pdp/constraints.hpp` | include, `emplace` | | | |
-| `_constraints/ride_time_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | the default in the text |
-| `tests/pickup_delivery/cpp/pdp_plugin_test.cpp` | | cases, catalog row | | catalog row, expected soft scores |
-| `tests/pickup_delivery/test_constraint_specs.py` | | lists | | `EXPECTED_INFO` |
-| `docs/use-cases/pickup-delivery/README.md`, `python.md`, `_core.pyi`, the notebook | | table row, counts | | defaults, score text |
-| `cpp/pdp/score/calculation/score_calculator.cpp` | | | | the term |
-| `tests/pickup_delivery/cpp/pdp_test.cpp`, `pdp_request_moves_test.cpp`, `test_solve.py` | | | | expected scores |
+| `_constraints/<subject>_cost.py` | new | | | the default in the text |
+| `_catalog.py` | rewritten by the build | | | |
+| `tests/pickup_delivery/test_<subject>_cost.py` | | new | | expected scores |
+| `docs/use-cases/pickup-delivery/README.md`, `CHANGELOG.md` | | a row, a line | | defaults, score text |
+| `tests/pickup_delivery/cpp/pdp_reference.hpp` and the other tests | | | | the cost, expected scores |
 | `benchmarks/pickup-delivery/cpsat` (the model, its tests, the lists) | | | | the same constraint, the lists |
 
 Moves and the construction heuristic are a different subject: see

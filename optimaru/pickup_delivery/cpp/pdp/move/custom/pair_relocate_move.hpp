@@ -34,6 +34,22 @@ class PairRelocateMove final : public optimaru::MoveOperator<PdpRoutePlan> {
     using Descriptor = optimaru::SolutionTraits<PdpRoutePlan>;
 
 public:
+    static constexpr const char* kSetting = "pair";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "Move a whole request: repair one whose stops are apart or in the wrong order, "
+            "unassign "
+            "one or route an unassigned one, or place one next to nearby stops. "
+            "pair_repair_probability and pair_assignment_probability are the shares of the first "
+            "two.";
+
+    template <typename Context>
+    static std::unique_ptr<PairRelocateMove> from(const Context& context) {
+        return std::make_unique<PairRelocateMove>(context.config.pair_repair_probability,
+                                                  context.config.pair_assignment_probability,
+                                                  context.groups);
+    }
+
     PairRelocateMove(double repairProbability, double assignmentProbability,
                      std::shared_ptr<const RequestGroups> groups)
         : repairProbability_(repairProbability),

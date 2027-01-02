@@ -24,6 +24,19 @@ class PairExchangeMove final : public optimaru::MoveOperator<PdpRoutePlan> {
     using Descriptor = optimaru::SolutionTraits<PdpRoutePlan>;
 
 public:
+    static constexpr const char* kSetting = "pair_exchange";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "Swap two whole requests of different routes. Only with at least "
+            "pair_exchange_min_nodes stops.";
+
+    template <typename Context>
+    static std::unique_ptr<PairExchangeMove> from(const Context& context) {
+        if (static_cast<int>(context.plan.nodes.size()) < context.config.pair_exchange_min_nodes)
+            return nullptr;
+        return std::make_unique<PairExchangeMove>(context.groups);
+    }
+
     explicit PairExchangeMove(std::shared_ptr<const RequestGroups> groups)
         : groups_(std::move(groups)) {}
 

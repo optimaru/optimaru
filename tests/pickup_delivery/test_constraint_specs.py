@@ -73,40 +73,6 @@ def solve(constraints=None, seed=1):
     return plan
 
 
-def test_list_constraints_matches_the_spec_names():
-    """The core knows every spec's name."""
-    # Unit constraints first, then the five globals.
-    available = pdp.list_constraints()
-    assert available == [
-        "vehicle_capacity_cost",
-        "max_end_time_cost",
-        "travel_time_cost",
-        "travel_distance_cost",
-        "max_travel_time_cost",
-        "max_route_duration_cost",
-        "vehicle_max_end_time_cost",
-        "max_stops_cost",
-        "max_route_radius_cost",
-        "enclosing_circle_radius_cost",
-        "min_capacity_utilization_cost",
-        "route_duration_cost",
-        "latency_cost",
-        "squared_order_age_cost",
-        "vehicle_fixed_cost",
-        "pinned_stops_cost",
-        "required_vehicle_cost",
-        "profile_forbidden_request_cost",
-        "profile_preferred_request_cost",
-        "paired_request_cost",
-        "same_vehicle_cost",
-        "pickup_before_dropoff_cost",
-        "request_group_cost",
-        "unassigned_requests_cost",
-    ]
-    for spec in get_constraints():
-        assert spec.name in available
-
-
 def test_route_policy_costs_are_exposed():
     plan = build_plan()
     vehicle = plan.vehicles[0]
@@ -265,51 +231,6 @@ def test_solving_for_order_age_serves_the_oldest_order_first():
     assert dropoffs == ["r1", "r0"]
 
 
-# (name, default level, default weight, default_enabled), in list_constraints() order.
-EXPECTED_INFO = [
-    ("vehicle_capacity_cost", "hard", 1.0, True),
-    ("max_end_time_cost", "hard", 1.0, True),
-    ("travel_time_cost", "soft", 1.0, True),
-    ("travel_distance_cost", "soft", 0.0, False),
-    ("max_travel_time_cost", "hard", 1.0, True),
-    ("max_route_duration_cost", "hard", 1.0, True),
-    ("vehicle_max_end_time_cost", "hard", 1.0, True),
-    ("max_stops_cost", "hard", 1.0, True),
-    ("max_route_radius_cost", "hard", 1.0, True),
-    ("enclosing_circle_radius_cost", "soft", 0.0, False),
-    ("min_capacity_utilization_cost", "soft", 1.0, True),
-    ("route_duration_cost", "soft", 0.0, False),
-    ("latency_cost", "soft", 0.0, False),
-    ("squared_order_age_cost", "soft", 0.0, False),
-    ("vehicle_fixed_cost", "soft", 1.0, True),
-    ("pinned_stops_cost", "hard", 1e12, True),
-    ("required_vehicle_cost", "hard", 1000.0, True),
-    ("profile_forbidden_request_cost", "hard", 1000.0, True),
-    ("profile_preferred_request_cost", "soft", 300.0, True),
-    ("paired_request_cost", "hard", 1000.0, True),
-    ("same_vehicle_cost", "hard", 1000.0, True),
-    ("pickup_before_dropoff_cost", "hard", 1000.0, True),
-    ("request_group_cost", "hard", 1000.0, True),
-    ("unassigned_requests_cost", "medium", 1.0, True),
-]
-GLOBALS = {
-    "paired_request_cost",
-    "same_vehicle_cost",
-    "pickup_before_dropoff_cost",
-    "unassigned_requests_cost",
-    "request_group_cost",
-}
-
-
-def test_constraint_info_reports_the_cpp_defaults():
-    """constraint_info() reads the defaults off the C++ assembly."""
-    # disruption_cost (the last row, needs a reference plan) is in no default set.
-    rows = [row for row in pdp.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == pdp.list_constraints()
-    assert [(row.name, row.default_level, row.default_weight, row.default_enabled) for row in rows] == EXPECTED_INFO
-    assert all(row.level_flippable and not row.reward for row in rows)
-
-
 def test_constraint_info_matches_the_raw_cost_metadata():
     """constraint_costs() reports the same defaults, and the medium fold on every entry."""
     plan = build_plan()
@@ -323,11 +244,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
             row.default_weight,
             row.default_level,
         )
-        assert (entry["level_flippable"], entry["reward"], entry["global"]) == (
-            True,
-            False,
-            row.name in GLOBALS,
-        )
+        assert (entry["level_flippable"], entry["reward"]) == (row.level_flippable, row.reward)
         assert (entry["name"], entry["label"]) == (row.name, "")
         assert entry["medium_fold"] == {"kind": "into_soft", "unit": float(MEDIUM_UNIT)}
 
@@ -346,7 +263,8 @@ def _half_served_plan():
 
 
 def test_weight_none_means_the_component_default():
-    explicit = [type(spec)(weight=weight) for spec, (_, _, weight, _) in zip(get_constraints(), EXPECTED_INFO)]
+    weights = {row.name: row.default_weight for row in pdp.constraint_info()}
+    explicit = [type(spec)(weight=weights[spec.name]) for spec in get_constraints()]
     plan = _half_served_plan()
     raw = pdp.constraint_costs(plan)
     assert score(raw) == score(raw, explicit)
@@ -635,11 +553,13 @@ def test_the_route_constraints_evaluate_the_vehicles_and_not_the_pool():
     none.
     """
     raw = pdp.constraint_costs(_hand_plan())
+    for name in ("request_group_cost", "unassigned_requests_cost"):
+        assert raw[name]["global"] and "units" not in raw[name]
+    for name in ("required_vehicle_cost", "squared_order_age_cost"):
+        assert not raw[name]["global"] and "units" not in raw[name]
+    for name in ("vehicle_capacity_cost", "travel_time_cost", "max_stops_cost"):
+        assert raw[name]["units"] == [0, 1, 2]
     for name, entry in raw.items():
-        if entry["global"] or name in ("required_vehicle_cost", "squared_order_age_cost"):
-            assert "units" not in entry, name
-        else:
-            assert entry["units"] == [0, 1, 2], name
         if not entry["global"]:
             assert len(entry["costs"]) == 4, name
     assert raw["squared_order_age_cost"]["costs"][3] > 0  # the unassigned dropoff d3

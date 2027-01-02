@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "pdp/constraints.hpp"
+#include "pdp_reference.hpp"
 #include "pdp/model/demo_data.hpp"
 #include "pdp/model/domain.hpp"
 #include "pdp/model/haversine.hpp"
@@ -374,12 +375,12 @@ bool everyStopOnce(const PdpRoutePlan& plan) {
     return std::all_of(seen.begin(), seen.end(), [](int count) { return count == 1; });
 }
 
-// Only the operators under test: no kick and no pair moves.
+// Only the operators under test: no kick and no move of the catalog.
 Solver::Config requestMovesOnly(bool ruinRecreate, bool bundles) {
     Solver::Config config;
     config.time_limit = std::chrono::minutes(1);  // safety net: the step limit ends the solve
-    config.pair_moves = false;
-    config.pair_exchange_moves = false;
+    CatalogMoves::for_each(
+            [&](auto tag) { config.own_moves.on<typename decltype(tag)::type>() = false; });
     config.pair_ruin = false;
     config.ruin_recreate = false;
     config.request_ruin_recreate = ruinRecreate;
@@ -425,7 +426,7 @@ void testMovesKeepTheScoreExact() {
                     std::string(c.name) + (assembly == 0 ? " (default)" : " (constraint assembly)");
             check(!threw, label + ": incremental score == full recompute at every move");
             check(everyStopOnce(plan), label + ": every stop appears exactly once");
-            check(plan.score == ScoreCalculator::score(plan) && plan.score.feasible(),
+            check(plan.score == pdp_reference::score(plan) && plan.score.feasible(),
                   label + ": the result is feasible and scored exactly");
         }
     }
@@ -447,7 +448,7 @@ void testSplitRequestIsMended() {
             route.push_back(delivery.dropoffNodeIndex);
         }
     }
-    check(ScoreCalculator::score(plan).hard < 0, "the starting plan has a split request");
+    check(calculateScore(plan).hard < 0, "the starting plan has a split request");
     Solver::Config config = requestMovesOnly(/*ruinRecreate=*/true, /*bundles=*/true);
     config.pair_construction_heuristic = false;
     config.step_limit = 2000;
@@ -541,7 +542,7 @@ void testInfeasibleStartIsMended() {
         plan.vehicles[0].nodeIndices.push_back(delivery.pickupNodeIndex);
         plan.vehicles[0].nodeIndices.push_back(delivery.dropoffNodeIndex);
     }
-    const Score start = ScoreCalculator::score(plan);
+    const Score start = calculateScore(plan);
     check(start.hard < 0, "the starting plan is late (" + start.str() + ")");
 
     Solver::Config config = requestMovesOnly(/*ruinRecreate=*/true, /*bundles=*/true);
@@ -565,7 +566,7 @@ void testInfeasibleStartIsMended() {
         hopeless.vehicles[0].nodeIndices.push_back(delivery.pickupNodeIndex);
         hopeless.vehicles[0].nodeIndices.push_back(delivery.dropoffNodeIndex);
     }
-    const Score hopelessStart = ScoreCalculator::score(hopeless);
+    const Score hopelessStart = calculateScore(hopeless);
     Solver(config).solve(hopeless);
     check(everyStopOnce(hopeless) && hopeless.score >= hopelessStart,
           "a plan with no feasible answer is not made worse (" + hopelessStart.str() + " -> " +
@@ -976,7 +977,7 @@ void testStrayRequestRejoinsItsWaitingGroup() {
     config.pair_construction_heuristic = false;
     config.request_ruin_recreate = false;
     config.bundle_moves = false;
-    config.pair_exchange_moves = false;
+    config.own_moves.on<PairExchangeMove>() = false;
     config.pair_ruin = false;
     config.ruin_recreate = false;
     // Only the pair move can unassign both stops of a request at once.
@@ -1012,7 +1013,7 @@ void testPairMoveDoesNotRouteABoundGroupInParts() {
     config.pair_construction_heuristic = false;
     config.request_ruin_recreate = false;
     config.bundle_moves = false;
-    config.pair_exchange_moves = false;
+    config.own_moves.on<PairExchangeMove>() = false;
     config.pair_ruin = false;
     config.ruin_recreate = false;
     // No engine move that could route a stop: only the pair move could.
@@ -1188,18 +1189,17 @@ void testCalculateScore() {
     const Score split = calculateScore(plan);
     check(split.hard <= -1000 && !split.feasible() && plan.score == split,
           "a split group is priced and stored in plan.score (" + split.str() + ")");
-    PdpRoutePlan withoutGroups = plan;
-    check(ScoreCalculator::score(withoutGroups).hard > split.hard,
-          "which ScoreCalculator::score leaves out (" + withoutGroups.score.str() + ")");
+    const Score withoutGroups = pdp_reference::score(plan);
+    check(withoutGroups.hard > split.hard,
+          "which a scorer without groups leaves out (" + withoutGroups.str() + ")");
 
     // A group of one changes nothing.
     PdpRoutePlan free = buildRandomInstance(18, 3, /*seed=*/13);
     free.deliveries[0].groupIndex = 0;
     config.step_limit = 1000;
     Solver(config).solve(free);
-    PdpRoutePlan again = free;
-    check(!free.hasRequestGroups() && calculateScore(free) == ScoreCalculator::score(again),
-          "a plan without groups scores as the full recompute does");
+    check(!free.hasRequestGroups() && calculateScore(free) == pdp_reference::score(free),
+          "a plan without groups scores as the reference does");
     std::printf("\n");
 }
 

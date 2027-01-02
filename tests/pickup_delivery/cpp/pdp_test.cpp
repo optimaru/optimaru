@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "pdp/constraints.hpp"
+#include "pdp_reference.hpp"
 #include "pdp/model/demo_data.hpp"
 #include "pdp/model/domain.hpp"
 #include "pdp/model/haversine.hpp"
@@ -69,7 +70,7 @@ void testCouplingConstraints() {
     PdpRoutePlan legal = buildTinyInstance();
     legal.vehicles[0].nodeIndices = {0, 1, 2, 3};
     legal.rebuildUnassignedPool();
-    Score s = ScoreCalculator::score(legal);
+    Score s = calculateScore(legal);
     check(s.hard == 0, "a properly ordered pair is feasible");
     check(s.medium == 0, "nothing unassigned when every stop is routed");
     check(s.soft < 0, "travel time is penalized on the soft level");
@@ -89,30 +90,29 @@ void testCouplingConstraints() {
         check(back > 0, "the closing leg of the tiny instance is not free");
         check(-s.soft == open, "an open route charges no leg back home");
         legal.vehicles[0].endLocationIndex = legal.vehicles[0].startLocationIndex;
-        const Score closed = ScoreCalculator::score(legal);
+        const Score closed = calculateScore(legal);
         check(-closed.soft == open + back, "an end depot adds exactly the last-stop -> depot leg");
         legal.vehicles[0].endLocationIndex = -1;
-        ScoreCalculator::score(legal);
+        calculateScore(legal);
     }
 
     // Dropoff before pickup.
     PdpRoutePlan reversed = buildTinyInstance();
     reversed.vehicles[0].nodeIndices = {1, 0, 2, 3};
     reversed.rebuildUnassignedPool();
-    check(ScoreCalculator::score(reversed).hard == -penalty,
-          "dropoff before pickup is penalized once");
+    check(calculateScore(reversed).hard == -penalty, "dropoff before pickup is penalized once");
 
     // Half routed: p1 on the route, d1 not.
     PdpRoutePlan half = buildTinyInstance();
     half.vehicles[0].nodeIndices = {0, 2, 3};
     half.rebuildUnassignedPool();
-    check(ScoreCalculator::score(half).hard == -penalty, "a half-routed request is penalized once");
+    check(calculateScore(half).hard == -penalty, "a half-routed request is penalized once");
 
     // Both stops unassigned: medium, not hard.
     PdpRoutePlan dropped = buildTinyInstance();
     dropped.vehicles[0].nodeIndices = {2, 3};
     dropped.rebuildUnassignedPool();
-    Score droppedScore = ScoreCalculator::score(dropped);
+    Score droppedScore = calculateScore(dropped);
     check(droppedScore.hard == 0, "a fully dropped request is not hard-infeasible");
     check(droppedScore.medium == -10,
           "a dropped request costs its two service durations (5+5 min)");
@@ -121,14 +121,14 @@ void testCouplingConstraints() {
     PdpRoutePlan overloaded = buildTinyInstance(/*demand=*/6);
     overloaded.vehicles[0].nodeIndices = {0, 2, 1, 3};  // p1 p2 d1 d2
     overloaded.rebuildUnassignedPool();
-    check(ScoreCalculator::score(overloaded).hard == -2,
+    check(calculateScore(overloaded).hard == -2,
           "the running-load peak is what breaks capacity (12 > 10)");
 
     // One after the other fits: the load on board counts, not the route's total.
     PdpRoutePlan sequential = buildTinyInstance(/*demand=*/6);
     sequential.vehicles[0].nodeIndices = {0, 1, 2, 3};
     sequential.rebuildUnassignedPool();
-    check(ScoreCalculator::score(sequential).hard == 0,
+    check(calculateScore(sequential).hard == 0,
           "the same demand is feasible when the requests do not overlap");
 
     // Split over two vehicles.
@@ -137,7 +137,7 @@ void testCouplingConstraints() {
     split.vehicles[0].nodeIndices = {0, 2, 3};
     split.vehicles[1].nodeIndices = {1};
     split.rebuildUnassignedPool();
-    check(ScoreCalculator::score(split).hard == -penalty,
+    check(calculateScore(split).hard == -penalty,
           "a pair split across two vehicles is penalized once");
     std::printf("\n");
 }
@@ -164,13 +164,13 @@ void testUnassignedFloorAndPlanChecks() {
     plan.nodes[0].serviceDuration = 0;
     plan.nodes[1].serviceDuration = 0;
     plan.rebuildUnassignedPool();
-    const Score full = ScoreCalculator::score(plan);
+    const Score full = calculateScore(plan);
     check(full == Score{0, -11, 0}, "two requests out: 1 (no service time) + 10 medium");
     plan.nodes[0].serviceDuration = 59;
     plan.nodes[1].serviceDuration = 60;
-    check(ScoreCalculator::score(plan) == Score{0, -11, 0}, "119 seconds of service cost 1");
+    check(calculateScore(plan) == Score{0, -11, 0}, "119 seconds of service cost 1");
     plan.nodes[1].serviceDuration = 61;
-    check(ScoreCalculator::score(plan) == Score{0, -12, 0}, "120 seconds of service cost 2");
+    check(calculateScore(plan) == Score{0, -12, 0}, "120 seconds of service cost 2");
     plan.nodes[0].serviceDuration = 0;
     plan.nodes[1].serviceDuration = 0;
     DecomposedCalculator incremental;
@@ -229,57 +229,6 @@ void testUnassignedFloorAndPlanChecks() {
     std::printf("\n");
 }
 
-void testIncrementalMatchesFullRecompute() {
-    std::printf("== Default assembly vs full recompute ==\n");
-    PdpRoutePlan plan = buildRandomInstance(25, 4, /*seed=*/11);
-    plan.rebuildUnassignedPool();
-
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-    calculator.rebuild(plan);
-    const auto scoreNow = [&] { return fromEngineScore(calculator.score()); };
-
-    using Descriptor = optimaru::SolutionTraits<PdpRoutePlan>;
-    std::mt19937_64 rng(3);
-    bool ok = true;
-    for (int step = 0; step < 500 && ok; ++step) {
-        const int list_count = Descriptor::list_count(plan);
-        const int from = static_cast<int>(rng() % static_cast<std::uint64_t>(list_count));
-        if (Descriptor::list_size(plan, from) == 0) continue;
-        const int position = static_cast<int>(
-                rng() % static_cast<std::uint64_t>(Descriptor::list_size(plan, from)));
-        const int to = static_cast<int>(rng() % static_cast<std::uint64_t>(list_count));
-
-        calculator.before_list_edit(from);
-        const int element = Descriptor::remove_element(plan, from, position);
-        calculator.after_list_edit(from);
-
-        // Also with the request half routed, as between a remove and its insert.
-        if (!(scoreNow() == ScoreCalculator::score(plan))) {
-            ok = false;
-            std::printf("    step %d (mid-move): incremental %s != full %s\n", step,
-                        scoreNow().str().c_str(), plan.score.str().c_str());
-            break;
-        }
-
-        const int insert_at = static_cast<int>(
-                rng() % static_cast<std::uint64_t>(Descriptor::list_size(plan, to) + 1));
-        calculator.before_list_edit(to);
-        Descriptor::insert_element(plan, to, insert_at, element);
-        calculator.after_list_edit(to);
-
-        const Score incremental = scoreNow();
-        const Score full = ScoreCalculator::score(plan);
-        if (!(incremental == full)) {
-            ok = false;
-            std::printf("    step %d: incremental %s != full %s\n", step, incremental.str().c_str(),
-                        full.str().c_str());
-        }
-    }
-    check(ok, "incremental == full recompute over 500 random list moves");
-    std::printf("\n");
-}
-
 // Every kind of move the engine previews: the previewed score equals the score after the move and
 // that of a fresh assembly. The plan uses every limit, group and binding, and every constraint has
 // a weight.
@@ -295,9 +244,8 @@ void testPreviews() {
             {"every policy set", true, [](ConstraintAssembly&) {}},
             {"every constraint on, shaped", true,
              [](ConstraintAssembly& assembly) {
-                 for (const char* off : {"travelDistanceCost", "enclosingCircleRadiusCost",
-                                         "routeDurationCost", "latencyCost", "squaredOrderAgeCost"})
-                     assembly.weight(off, 1.0);
+                 for (const auto& row : defaultConstraints().info())
+                     if (!row.default_enabled) assembly.weight(row.name, 1.0);
                  assembly.exponent("maxEndTimeCost", 2.0);
                  assembly.exponent("unassignedRequestsCost", 1.5);
                  assembly.offset("maxTravelTimeCost", 60.0);
@@ -397,8 +345,7 @@ void testSolveIntegrity() {
     for (int count : seen) conserved = conserved && count == 1;
     check(conserved, "every stop appears exactly once (routes + pool)");
 
-    const Score reported = plan.score;
-    check(reported == ScoreCalculator::score(plan), "reported score matches a full recompute");
+    check(plan.score == pdp_reference::score(plan), "reported score matches a full recompute");
     check(plan.score.feasible(),
           "the solution is feasible: every pair coupled, ordered and in "
           "capacity");
@@ -424,6 +371,10 @@ void testFullAssert() {
     config.score_checks = optimaru::ScoreChecks::Full;
     config.ruin_recreate_unimproved_step_trigger = 50;
     config.ruin_recreate_polish_steps = 20;
+    config.pair_exchange_min_nodes = 0;
+    CatalogMoves::for_each([&](auto tag) {
+        config.own_moves.on<typename decltype(tag)::type>() = true;  // also those off by default
+    });
 
     bool threw = false;
     try {
@@ -431,7 +382,7 @@ void testFullAssert() {
     } catch (const optimaru::ScoreMismatchError&) {
         threw = true;
     }
-    check(!threw, "pair moves + pair ruin + recreate pass FULL_ASSERT");
+    check(!threw, "every move of the catalog, pair ruin and recreate pass FULL_ASSERT");
     std::printf("\n");
 }
 
@@ -467,7 +418,9 @@ void testPairOperatorsMatter() {
         base.seed = static_cast<std::uint64_t>(seed);
 
         Solver::Config withoutConfig = base;
-        withoutConfig.pair_moves = false;
+        CatalogMoves::for_each([&](auto tag) {
+            withoutConfig.own_moves.on<typename decltype(tag)::type>() = false;
+        });
         withoutConfig.pair_ruin = false;
         withoutConfig.request_ruin_recreate = false;
         withoutConfig.bundle_moves = false;
@@ -602,7 +555,6 @@ int main() {
     verifyStopAtFirstFeasibleLimit();
     testCouplingConstraints();
     testUnassignedFloorAndPlanChecks();
-    testIncrementalMatchesFullRecompute();
     testPreviews();
     testSolveIntegrity();
     testFullAssert();
