@@ -7,7 +7,9 @@
 #include <utility>
 #include <vector>
 
+#include "fp/catalog/moves.hpp"
 #include "fp/model/domain.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver_config.hpp"
@@ -67,6 +69,9 @@ public:
         // benchmark; sizes 20 and 40 and probability 0.5 were worse.
         double nearby_probability = 0.8;
         int nearby_size = 10;
+
+        // The moves of move/custom/, each with its own switch.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
     };
 
     Solver() = default;

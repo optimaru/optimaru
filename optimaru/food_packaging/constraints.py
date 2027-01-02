@@ -46,10 +46,6 @@ __all__ = ["Constraint", "Level", "Score", "get_constraints", "score"]
 __all__ += _catalog.__all__
 
 
-#: The default set, in the order of `fp.list_constraints()`. disruption_cost is not in it: it needs a reference
-#: plan.
-
-
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
     """The cost function to solve with: the default constraints, or the list given.
 

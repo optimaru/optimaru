@@ -3,16 +3,18 @@
 Add a constraint to food packaging in six steps, from a change in Python to one that every solve uses by default.
 Each step is complete by itself: stop at the first one that does what you need.
 The engine's contracts are in [Extending a use case](../../extending.md);
-the model and its five constraints are in the [guide](README.md).
+the model and its constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | two C++ test cases, the lists of constraints in the tests |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
+| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header, one field of the shared walk |
-| [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the term in the full recompute |
+| [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
+
+You write no name into a list. The build makes the lists of constraints and moves from the files (`scripts/catalog.py`), in the order of the file names.
 
 The example is `beforeIdealEndTimeCost`: the minutes a job is done before its ideal end time, the mirror of `afterIdealEndTimeCost`. What is packaged early has to be stored until it is due.
 
@@ -20,9 +22,9 @@ The example is `beforeIdealEndTimeCost`: the minutes a job is done before its id
 
 - The score is kept per **unit**. A unit is one list, a line or the unassigned pool; its **members** are its jobs in production order. A move changes one or two lists, and only those are scored again, each as a whole.
 - Every solve searches on an **assembly**, one component per constraint (`cpp/fp/score/constraint/`): the default one, `defaultConstraints()`, or the ones you pass as `constraints=`.
-- The five read one shared context, `LineTimes` ([`line_times.hpp`](../../../optimaru/food_packaging/cpp/fp/score/constraint/line_times.hpp)): one walk of a changed line gives all five what they need, from the first job that is not where it was.
+- They read one shared context, `LineTimes` ([`line_times.hpp`](../../../optimaru/food_packaging/cpp/fp/score/constraint/line_times.hpp)): one walk of a changed line gives each what it needs, from the first job that is not where it was.
 - Before a move is made, the engine asks what the changed lines would cost (a **move preview**). A rejected move is never written.
-- A default solve and `calculate_score` report the score of the full recompute, `ScoreCalculator` in `cpp/fp/score/calculation/score_calculator.cpp`: the five written out by hand. Tests check that both give the same score.
+- `calculate_score` builds the same default assembly from nothing. The tests compare the score kept move by move with such a fresh one.
 
 ## 1. Change a constraint that exists
 
@@ -105,19 +107,11 @@ Rules for the component:
 - `members` is neither the whole line nor a list of job indexes: the pinned jobs are hidden and the rest is numbered by the engine. `detail::walkChain()` takes it as it comes, walks the pinned jobs first, and hands the callback job indexes with the cleaning start, production start and end.
 - Do not read `Job::endDateTime` and the other derived fields: the search does not keep them up to date.
 - `PerLineConstraint` never asks for the pool.
-- The name is the struct name with a lower-case first letter. Python derives `before_ideal_end_time_cost` from it.
+- The name given to the base is the struct name with a lower-case first letter. Python derives `before_ideal_end_time_cost` from it.
 - `kDefaultWeight` and `kDefaultLevel` are declared here and nowhere else. The level is `Hard`, `Medium` or `Soft`, and the weight is in units of that level: a medium weight does not carry the 10^10 (`kMediumFold` in `domain.hpp` does).
 - A hard constraint returns whole numbers: hard contributions are rounded per line.
 
-**2. The assembly**, `cpp/fp/constraints.hpp`: include the header and add one line at the end of `defaultConstraints()`:
-
-```cpp
-    assembly.emplace<BeforeIdealEndTimeCost>();
-```
-
-Python sees only constraints listed here. At weight 0 it changes no default score and is asked on no move.
-
-**3. The Python spec**, `optimaru/food_packaging/_constraints/before_ideal_end_time_cost.py`:
+**2. The Python spec**, `optimaru/food_packaging/_constraints/before_ideal_end_time_cost.py`:
 
 ```python
 from ..._constraint import Constraint
@@ -140,14 +134,16 @@ class BeforeIdealEndTimeCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in `optimaru/food_packaging/constraints.py`: the import `from ._constraints.before_ideal_end_time_cost import BeforeIdealEndTimeCost`, `before_ideal_end_time_cost = BeforeIdealEndTimeCost()` with the other instances, that instance in `_DEFAULTS` after `squared_makespan_cost` (the per-line constraints come first, the two globals last), and both names in `__all__`.
+The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score and is asked on no move.
 
-Build and use it:
+Build and use it (`get_constraints` is from step 1):
 
 ```sh
 export OPTIMARU_USE_CASES=food_packaging
 uv sync                                    # rebuilds optimaru.food_packaging._core
 ```
+
+The build also rewrites `optimaru/food_packaging/_catalog.py`, which imports the class and makes its instance `before_ideal_end_time_cost`. Commit that file with yours.
 
 ```python
 from optimaru.food_packaging.constraints import BeforeIdealEndTimeCost
@@ -166,52 +162,83 @@ On the demo plant this prints 72,795 minutes. A default solve of the same length
 
 ## 3. Check it
 
-**Cases worked out by hand**, one violating and one clean, in `verifyRawCostsByHand()` of `tests/food_packaging/cpp/fp_plugin_test.cpp`. `rawCosts()` returns one cost per list, the lines and then the pool:
+**A test file of its own**, `tests/food_packaging/test_before_ideal_end_time_cost.py`: cases worked out by hand, one of them free of cost, and a solve that compares every score with a full recompute.
 
-```cpp
-    {
-        // Line 0: J0 ends at 200, ideal 500; J1 at 350, ideal 400. Line 1's job ends on time.
-        PackagingSchedule s = handSchedule(2);
-        addLine(s, 0, {{PA_S, 200, 500, BIG}, {PA_S, 150, 400, BIG}});
-        addLine(s, 1, {{PB, 100, 100, BIG}});
-        check(rawCosts(s, "beforeIdealEndTimeCost") == Costs{350.0, 0.0, 0.0},
-              "beforeIdealEndTimeCost: [300 + 50, 0, pool 0]");
-    }
-    {
-        // The same chain with each job due no later than it ends.
-        PackagingSchedule s = handSchedule(2);
-        addLine(s, 0, {{PA_S, 200, 200, BIG}, {PA_S, 150, 250, BIG}});
-        addLine(s, 1, {{PB, 100, 100, BIG}});
-        check(rawCosts(s, "beforeIdealEndTimeCost") == Costs{0.0, 0.0, 0.0},
-              "beforeIdealEndTimeCost: [0, 0, 0] no job ends before its ideal time");
-    }
+```python
+"""before_ideal_end_time_cost: worked out by hand, and its incremental score against a full recompute."""
+
+import pytest
+
+import optimaru.food_packaging as fp
+from optimaru.food_packaging.constraints import BeforeIdealEndTimeCost, get_constraints, score
+
+
+def schedule(ideal_ends, lines=((0, 1), ())):
+    """Jobs of 200 and 150 minutes of one product, so without cleaning; every line starts at minute 0."""
+    jobs = [
+        fp.Job(str(i), f"job{i}", 0, duration, 0, ideal, 10_000)
+        for i, (duration, ideal) in enumerate(zip((200, 150), ideal_ends))
+    ]
+    packed = [fp.Line(str(i), f"Line {i}", 0, i, list(line)) for i, line in enumerate(lines)]
+    operators = [fp.Operator("A"), fp.Operator("B")]
+    return fp.PackagingSchedule(0, 10_000, [fp.Product("1", "Product")], [0], operators, packed, jobs)
+
+
+def raw(problem):
+    return fp.constraint_costs(problem)["before_ideal_end_time_cost"]["costs"]
+
+
+@pytest.mark.parametrize(
+    ("ideal_ends", "cost"),
+    [
+        ((500, 400), 300 + 50),  # they end at 200 and 350
+        ((100, 400), 50),  # late is not early
+        ((200, 350), 0),
+    ],
+)
+def test_the_cost_by_hand(ideal_ends, cost):
+    assert raw(schedule(ideal_ends)) == [cost, 0, 0]  # the two lines, then the unassigned jobs
+
+
+def test_it_counts_once_it_has_a_weight():
+    costs = fp.constraint_costs(schedule((500, 400)))
+    others = [spec for spec in get_constraints() if spec.name != "before_ideal_end_time_cost"]
+    picks = [*others, BeforeIdealEndTimeCost(weight=3)]
+    assert score(costs, picks).soft == score(costs, others).soft - 3 * 350
+
+
+def test_a_solve_keeps_the_score_right():
+    problem = schedule((200, 350), lines=((), ()))
+    config = fp.SolverConfig()
+    config.stop.step_limit = 5_000
+    others = [spec for spec in get_constraints() if spec.name != "before_ideal_end_time_cost"]
+    fp.solve(problem, config=config, constraints=[*others, BeforeIdealEndTimeCost(weight=1000)], full_assert=True)
+    # One line, the first job before the second: both end at their ideal time.
+    assert sorted(list(line.jobs) for line in problem.lines) == [[], [0, 1]]
 ```
 
 ```sh
+uv run pytest -q tests/food_packaging tests/test_constraints_contract.py
 cmake -B build -DOPTIMARU_USE_CASES=food_packaging && cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-**The lists of constraints.** The tests list every constraint, so they fail until you add the sixth:
+The other tests find the new constraint by themselves. `fp_test` walks at random and `fp_plugin_test` solves with every constraint at a weight, and they compare each score, and the previewed one, with a fresh calculation.
 
-| File | What to add |
-| --- | --- |
-| `tests/food_packaging/cpp/fp_plugin_test.cpp` | the counts of 5 in `verifyConstraintTotals()` and `verifyCatalog()`; the new row in `verifyCatalog()`, before `operatorCleaningConflictCost`, checked field by field (`!rows[3].default_enabled`), because `rowIs()` expects a constraint that is on by default |
-| `tests/food_packaging/test_constraint_specs.py` | the name in `test_list_constraints_matches_the_spec_names`; the row in `EXPECTED_INFO`, and the assertion in `test_constraint_info_reports_the_cpp_defaults` that every row is on by default |
-| [README.md](README.md) | the row in the constraint table, equal to `fp.constraint_info()` |
+**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `fp.constraint_info()`, and a line to `CHANGELOG.md`.
 
-**Incremental against full.** Solve with every score checked against a full recompute. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
+**On a schedule of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
 schedule = fp.generate_demo_data()
 fp.solve(schedule, time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
 ```
 
-Give the constraint a weight here: at weight 0 a wrong score would not show. Run it once more with the constraint picked twice (`BeforeIdealEndTimeCost(weight=1000), BeforeIdealEndTimeCost(weight=1, exponent=2)`), which checks that a repeated pick shares its raw cost correctly.
+Give the constraint a weight here, as `picks` does. At weight 0 a wrong value scores the same. Run it once more with the constraint picked twice (`BeforeIdealEndTimeCost(weight=1000), BeforeIdealEndTimeCost(weight=1, exponent=2)`), which checks that a repeated pick shares its raw cost correctly.
 
 ## 4. Make it cheaper per move
 
-The component of step 2 walks each candidate line itself, after `LineTimes` has walked it for the other five. Sum the term in that one walk instead.
+The component of step 2 walks each candidate line itself, after `LineTimes` has walked it for the others. Sum the term in that one walk instead.
 
 In `line_times.hpp`, a field of `LineTimes::State`:
 
@@ -260,31 +287,10 @@ What each kind of constraint costs:
 
 ## 5. Turn it on by default
 
-Do this when every solve should use the constraint. `fp_plugin_test` fails from the moment the weight is not 0 until the full recompute adds the constraint too.
+Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 1000.0;`. Keep the soft total below 10^10, where the medium level starts. What states a score at the defaults changes with it:
 
-**1. The weight**, in the component: `static constexpr double kDefaultWeight = 1000.0;`. It must be a whole number, because the full recompute adds in `int64`, and must keep the soft total below 10^10, where the medium level starts.
-
-**2. The full recompute**, `cpp/fp/score/calculation/score_calculator.cpp` and its header:
-
-- include the component, and read its weight next to the others (`kBeforeIdealEndWeight`);
-- add the weight and the level to the two `static_assert`s;
-- give `ConstraintBreakdown` a member named after the constraint;
-- add `kBeforeIdealEndWeight * beforeIdealEndTimeCost` to the soft level in `toScore()`;
-- add the term to the loop over the jobs in `ScoreCalculator::analyze()`:
-
-```cpp
-        // beforeIdealEndTimeCost
-        if (job.endDateTime < job.idealEndTime)
-            breakdown.beforeIdealEndTimeCost += job.idealEndTime - job.endDateTime;
-```
-
-Add the new member's check to `verifyConstraintTotals()` of `fp_plugin_test`.
-
-**3. What states a score at the defaults**, and changes with it
-
-- The catalog row of step 3 and `test_constraint_info_reports_the_cpp_defaults`.
-- Expected scores in `tests/food_packaging/cpp/fp_test.cpp`, `test_constraints.py`, `test_models.py` and `test_initial_solution.py`: their jobs end before their ideal end times.
-- The table and counts in [README.md](README.md) and [python.md](python.md), the C++ comments and the Python docstrings.
+- `test_constraints.py`, `test_models.py` and `test_initial_solution.py` in `tests/food_packaging`: their jobs end before their ideal end times. Add a line for the constraint to `verifyCatalog()` of `fp_plugin_test.cpp`.
+- The tables in [README.md](README.md) and [python.md](python.md), and the formula in `__init__.py`.
 - The published results of [`benchmarks/food-packaging`](../../../benchmarks/food-packaging) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
@@ -340,13 +346,11 @@ There is no C++ quality bench. To compare the default before and after step 5, s
 | --- | --- | --- | --- | --- |
 | `cpp/fp/score/constraint/<subject>_cost.hpp` | new | | base, `of()` | weight |
 | `cpp/fp/score/constraint/line_times.hpp` | | | the field and its term | |
-| `cpp/fp/constraints.hpp` | include, `emplace` | | | |
-| `_constraints/before_ideal_end_time_cost.py`, `constraints.py` | spec; import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
-| `tests/food_packaging/cpp/fp_plugin_test.cpp` | | cases, counts | | breakdown check, catalog row |
-| `tests/food_packaging/test_constraint_specs.py` | | lists | | defaults |
-| `docs/use-cases/food-packaging/README.md`, `python.md` | | table row | | defaults |
-| `cpp/fp/score/calculation/score_calculator.hpp`, `.cpp` | | | | the term |
-| `tests/food_packaging/cpp/fp_test.cpp`, `test_constraints.py`, `test_models.py`, `test_initial_solution.py` | | | | expected scores |
+| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
+| `_catalog.py` | rewritten by the build | | | |
+| `tests/food_packaging/test_<subject>_cost.py` | | new | | |
+| `docs/use-cases/food-packaging/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `tests/food_packaging/` | | | | expected scores |
 | `benchmarks/food-packaging` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.
