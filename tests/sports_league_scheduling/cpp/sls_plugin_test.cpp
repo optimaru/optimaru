@@ -14,6 +14,7 @@
 #include "sls/score/calculation/score_calculator.hpp"
 #include "sls/solver.hpp"
 #include "sls_fixtures.hpp"
+#include "sls_reference.hpp"
 #include "optimaru/solution/editor.hpp"
 
 using namespace sls;
@@ -30,8 +31,37 @@ Score scoreWith(DecomposedCalculator& calculator, LeagueSchedule& s) {
     return calculator.score();
 }
 
+void verifyAssemblyParity() {
+    std::printf("== (a) Default assembly == the reference, which uses no component ==\n");
+    LeagueSchedule s = buildRandomInstance(/*matches*/ 30, /*seed*/ 7);
+    ScoreCalculator::prepare(s);
+
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+
+    std::mt19937_64 rng(99);
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    int mismatches = 0;
+    const int rounds = 500;
+    for (int round = 0; round < rounds; ++round) {
+        for (Match& match : s.matches) {
+            match.round = unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % s.roundCount());
+        }
+        const Score plugin = scoreWith(calculator, s);
+        const Score full = reference::score(s);
+        if (!sameScore(plugin, full)) {
+            if (++mismatches <= 3) {
+                std::printf("  MISMATCH @round %d: plugin=%s reference=%s\n", round,
+                            plugin.str().c_str(), full.str().c_str());
+            }
+        }
+    }
+    check(mismatches == 0, std::to_string(rounds) + " random assignments score identically");
+    std::printf("\n");
+}
+
 void verifyIncremental() {
-    std::printf("== (a) Every constraint, incremental == a fresh assembly ==\n");
+    std::printf("== (b) Every constraint, incremental == a fresh assembly ==\n");
     LeagueSchedule s = buildRandomInstance(/*matches*/ 30, /*seed*/ 7);
     ScoreCalculator::prepare(s);
 
@@ -88,7 +118,7 @@ void verifyIncremental() {
 }
 
 void verifyOverrides() {
-    std::printf("== (b) Weight / level overrides ==\n");
+    std::printf("== (c) Weight / level overrides ==\n");
     LeagueSchedule s = makeBaseContiguous(4, 2);
     addMatch(s, 0, 1, 0);
     addMatch(s, 0, 1, 0);
@@ -121,7 +151,7 @@ void verifyOverrides() {
 }
 
 void verifyConstraintTotals() {
-    std::printf("== (c) constraintTotals() explains the score ==\n");
+    std::printf("== (d) constraintTotals() explains the score ==\n");
     LeagueSchedule s = buildRandomInstance(/*matches*/ 24, /*seed*/ 13);
     ScoreCalculator::prepare(s);
     std::mt19937_64 rng(5);
@@ -144,7 +174,7 @@ void verifyConstraintTotals() {
 }
 
 void verifyFullAssertSolve() {
-    std::printf("== (d) FULL_ASSERT solve, every constraint and every move ==\n");
+    std::printf("== (e) FULL_ASSERT solve, every constraint and every move ==\n");
     LeagueSchedule s = buildRandomInstance(/*matches*/ 20, /*seed*/ 11);
 
     Solver::Config config;
@@ -177,7 +207,7 @@ void verifyFullAssertSolve() {
 }
 
 void verifyAssemblyBuilder() {
-    std::printf("== (e) defaultConstraints() named edits ==\n");
+    std::printf("== (f) defaultConstraints() named edits ==\n");
     LeagueSchedule s = buildRandomInstance(/*matches*/ 24, /*seed*/ 21);
     ScoreCalculator::prepare(s);
     std::mt19937_64 rng(17);
@@ -236,7 +266,7 @@ void checkRaw(LeagueSchedule& schedule, const std::string& name,
 }
 
 void verifyRawCostsByHand() {
-    std::printf("== (f) Raw costs by hand, positive and zero ==\n");
+    std::printf("== (g) Raw costs by hand, positive and zero ==\n");
     {  // (0,1), (0,1), (1,2) on one index: every pair shares a team.
         LeagueSchedule s = makeBaseContiguous(4, 2);
         addMatch(s, 0, 1, 0);
@@ -384,7 +414,7 @@ void verifyRawCostsByHand() {
 
 // The default level and weight of each constraint, and the guards on them.
 void verifyCatalog() {
-    std::printf("== (g) Catalog and guards ==\n");
+    std::printf("== (h) Catalog and guards ==\n");
     using optimaru::Level;
     const auto rows = defaultConstraints().info();
     const auto rowIs = [&](const char* name, Level level, double weight, bool is_global) {
@@ -478,7 +508,7 @@ ConstraintAssembly repeatedAssembly() {
 }
 
 void verifyRepeatsAndOffsets() {
-    std::printf("== (h) Repeated components, offset / clip ==\n");
+    std::printf("== (i) Repeated components, offset / clip ==\n");
     {
         LeagueSchedule s = repeatInstance();
         ConstraintAssembly assembly = copyOf("homeToAwayHopCost");
@@ -736,6 +766,7 @@ void verifyRepeatsAndOffsets() {
 }  // namespace
 
 int main() {
+    verifyAssemblyParity();
     verifyIncremental();
     verifyOverrides();
     verifyConstraintTotals();

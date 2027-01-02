@@ -25,6 +25,7 @@ The example is `workdayAwayTripCost`: the kilometres between the two teams' home
 - Most constraints here compare matches on the same or the next round index, which no single unit owns. Those are **global** and keep one total. The others keep one cost per round.
 - Every solve searches on an **assembly**: one component per constraint (`cpp/sls/score/constraint/`), kept current move by move. It is the default one, or the ones you pass as `constraints=`. The search is the same for both.
 - The full recompute, `ScoreCalculator::score()` in `cpp/sls/score/calculation/score_calculator.cpp`, scores a finished schedule with the same components, built from nothing. It gives `calculate_score` and the final score of a default solve. The tests compare the incremental score with a fresh one.
+- `tests/sports_league_scheduling/cpp/sls_reference.hpp` counts the default score a second way, without the components. `sls_plugin_test` compares the default assembly with it on random plans.
 
 ## 1. Change a constraint that exists
 
@@ -268,6 +269,7 @@ The example is the first row, and nothing is cheaper.
 
 Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 1.0;`. What states a score at the defaults changes with it:
 
+- `score()` in `tests/sports_league_scheduling/cpp/sls_reference.hpp`. Add the cost there, without calling the component. `sls_plugin_test` fails until both agree.
 - `sls_test.cpp`: the scores of the cases with distances, such as `startToAwayHopCost` (-21).
 - `test_constraint_specs.py`: `test_the_hand_instance`; `test_constraints.py`: `test_hops`.
 - A line for the constraint in `verifyCatalog()` of `sls_plugin_test.cpp`.
@@ -329,6 +331,7 @@ After step 5, `./build/sports_league_scheduling/sls_demo 10` prints every new be
 | `tests/sports_league_scheduling/test_<subject>_cost.py` | | new | | |
 | `docs/use-cases/sports-league-scheduling/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
 | `tests/sports_league_scheduling/cpp/`, `test_constraint_specs.py`, `test_constraints.py` | | | | expected scores |
+| `tests/sports_league_scheduling/cpp/sls_reference.hpp` | | | | the same cost |
 | `benchmarks/sports-league-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

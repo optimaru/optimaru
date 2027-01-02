@@ -38,9 +38,8 @@ public:
     static constexpr const char* kSetting = "kempe_chain";
     static constexpr bool kDefaultOn = true;
     static constexpr const char* kDescription =
-            "two rounds trade a ring of matches that share teams, so every team still plays once "
-            "in "
-            "both.";
+            "two rounds trade a ring of matches that share teams, "
+            "so every team still plays once in both.";
     // Against 1 for the small moves together. Tuned on the benchmark.
     static constexpr double kWeight = 0.1;
 
