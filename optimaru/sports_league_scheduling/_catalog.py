@@ -53,5 +53,5 @@ start_to_away_hop_cost = StartToAwayHopCost()
 team_conflict_cost = TeamConflictCost()
 workday_classic_matches_cost = WorkdayClassicMatchesCost()
 
-#: What a solve scores unless told otherwise, in list_constraints() order.
+#: What a solve scores unless told otherwise, in the order of the file names.
 DEFAULTS = default_set(globals())

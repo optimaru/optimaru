@@ -201,5 +201,5 @@ teacher_workday_cost = TeacherWorkdayCost()
 unassigned_lessons_cost = UnassignedLessonsCost()
 unintended_double_cost = UnintendedDoubleCost()
 
-#: What a solve scores unless told otherwise, in list_constraints() order.
+#: What a solve scores unless told otherwise, in the order of the file names.
 DEFAULTS = default_set(globals())

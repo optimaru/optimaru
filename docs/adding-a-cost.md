@@ -148,7 +148,8 @@ this repository reads it.
 | On by default | above 0 | changes every default solve, the scores the tests state and the published ones. See [Turn it on by default](use-cases/bed-allocation/extending.md#5-turn-it-on-by-default) in bed allocation's guide |
 
 Either way it is in `defaultConstraints()`, which is what Python can pick from, and in the full recompute
-`ScoreCalculator::score()`, which builds the same components from nothing. Two kinds are not in that set:
+`ScoreCalculator::score()` (`calculateScore()` in vehicle routing and pickup and delivery), which builds the
+same components from nothing. Two kinds are not in that set:
 
 - a component that needs settings to exist, such as employee scheduling's constraints with parameters. It says
   `static constexpr bool kInDefaults = false;`, and its Python class `in_defaults = False`;

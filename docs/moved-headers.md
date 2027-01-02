@@ -14,6 +14,7 @@ The old paths have no forwarding headers: an extension written for an earlier ve
 | `fab/move/custom/priority_swap.hpp` | `fab/move/custom/priority_swap_move.hpp` |
 | `ks/move/custom/moves.hpp` | `ks/move/custom/core_repack_move.hpp` |
 | `pjs/move/custom/moves.hpp` | `pjs/move/custom/serial_schedule_move.hpp` |
+| `st/move/custom/reassign.hpp`, `smart_class_swap.hpp`, `unassign.hpp` | `reassign_move.hpp`, `smart_class_swap_move.hpp`, `unassign_move.hpp` in the same folder |
 | `vrp/score/constraint/late_curve_cost.hpp` | `vrp/score/constraint/late_curve.hpp` |
 | `vrp/score/constraint/route_geometry.hpp`, `pdp/score/constraint/route_geometry.hpp` | `optimaru/score/constraint/geo.hpp` |
 | `optimaru/python/solver_config.hpp` | `optimaru/python/config_binding.hpp` |

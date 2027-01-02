@@ -8,8 +8,11 @@
   `list_constraints()`, `constraint_info()` and `enterprise_constraints()` list in alphabetical order, and where the order of
   the moves or of a sum changed with it, a seeded solve can end on another solution than before. In C++ a move's
   switch is `config.own_moves.on<TradeMove>()` instead of a field like `trade_moves`, and the hand-written totals
-  (`RawCosts`) are gone: `constraint_costs()` of a calculator gives the raw costs. Renamed headers are in
+  (`RawCosts`) are gone: `constraint_costs()` of a calculator gives the raw costs. In vehicle routing and pickup and
+  delivery `ScoreCalculator::score()` is gone too: use `calculateScore()`. Renamed headers are in
   `docs/moved-headers.md`.
+- **School timetabling: `custom_moves.unassign` and `custom_moves.reassign`** switch the two moves of a partial
+  timetable. They are on by default, as before, and act only where `unassigned_lessons_cost` is soft or left out.
 - **Vehicle routing: `acceptance.adaptive_penalty`**, off by default, lets the search pass through plans that break a hard
   constraint, at a price that keeps about half of the candidates feasible. With a longer iterated local search it took
   the mean gap from 6.85% to 3.39% on 12 Gehring & Homberger instances and from 2.45% to 1.54% on 10 X instances
