@@ -152,7 +152,7 @@ Either way it is in `defaultConstraints()`, which is what Python can pick from, 
 same components from nothing. Two kinds are not in that set:
 
 - a component that needs settings to exist, and every opt-in constraint of employee scheduling. It says
-  `static constexpr bool kInDefaults = false;`, and its Python class `in_defaults = False`;
+  `static constexpr bool kInDefaults = false;`, and its Python class `in_defaults = False`. Set both;
 - [a build's own constraints](build-extensions.md#constraints-beyond-the-default-assembly).
 
 A C++ caller edits the assembly by name: `weight()`, `soft()`, `drop()`, all in

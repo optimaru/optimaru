@@ -44,7 +44,18 @@ def _require_class(path: Path, text: str) -> None:
 
 def _sources(folder: Path, suffix: str) -> list[Path]:
     """The files that hold one class each, by name: not the helpers, nor an editor's hidden ones."""
-    return sorted(folder.rglob(f"[a-z]*{suffix}"), key=lambda path: path.name)
+    files = sorted(folder.rglob(f"[a-z]*{suffix}"), key=lambda path: path.name)
+    for one, next_one in zip(files, files[1:]):
+        if one.name == next_one.name:
+            raise SystemExit(f"{one} and {next_one}: one class in two files")
+    return files
+
+
+def _namespace(path: Path, text: str) -> str:
+    found = re.search(r"^namespace ([\w:]+) \{", text, re.MULTILINE)
+    if not found:
+        raise SystemExit(f"{path}: no line `namespace <name> {{`")
+    return found.group(1)
 
 
 def namespace_of(cpp: Path) -> Path:
@@ -55,11 +66,14 @@ def namespace_of(cpp: Path) -> Path:
 
 def _header(tree: Path, folder: str, suffix: str, alias: str) -> str:
     files = _sources(tree / folder, suffix)
-    namespace = tree.name
+    namespaces = {}
     for path in files:
         text = path.read_text(encoding="utf-8")
         _require_class(path, text)
-        namespace = re.search(r"^namespace ([\w:]+) \{", text, re.MULTILINE).group(1)
+        namespaces[_namespace(path, text)] = path
+    if len(namespaces) > 1:
+        raise SystemExit(f"{tree / folder}: one namespace for all, not {' and '.join(map(str, namespaces.values()))}")
+    namespace = next(iter(namespaces), tree.name)
     guard = f"{tree.name}_CATALOG_{alias}_HPP".upper()
     includes = "".join(f'#include "{tree.name}/{p.relative_to(tree).as_posix()}"\n' for p in files)
     return (
@@ -96,7 +110,9 @@ def python_catalog(package: Path) -> str:
         text = path.read_text(encoding="utf-8")
         _require_class(path, text)
         names.append((path.stem, class_name(path)))
-        if path.stem not in scored and f"class {class_name(path)}(Constraint)" in text:
+        # The engine has the disruption constraint, and the Enterprise edition the component of its own.
+        elsewhere = path.stem == "disruption_cost" or re.search(r"^class .*\bEnterpriseConstraint\)", text, re.M)
+        if path.stem not in scored and not elsewhere:
             raise SystemExit(f"{path}: no {path.stem}.hpp for it below cpp/*/score/constraint/")
     for stem in sorted(scored - dict(names).keys()):
         raise SystemExit(f"{stem}.hpp: no class for it in {package / '_constraints' / stem}.py")

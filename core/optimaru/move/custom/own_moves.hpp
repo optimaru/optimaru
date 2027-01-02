@@ -69,6 +69,7 @@ struct OwnMoveWeight {
 template <typename Move>
 struct OwnMoveWeight<Move, std::void_t<decltype(Move::kWeight)>> {
     static constexpr double value = Move::kWeight;
+    static_assert(value > 0, "kWeight must be above 0; kDefaultOn = false turns a move off");
 };
 
 }  // namespace detail

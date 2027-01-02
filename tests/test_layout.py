@@ -7,7 +7,7 @@ In the order of its sections:
 - "A new use case": every list, guide and hook it needs. A use case is a subpackage
   optimaru/<use case>/ with a _core.pyi stub, which is what setup.py and CMakeLists.txt build
 - "Rules in the code": portable random draws, grouped settings, constraints picked by name
-- "Docs": what the guides count and name, the README's length, the list of scripts
+- "Docs": the tests the guides name, the README's length, the list of scripts
 - "Benchmarks": how the comparison projects are packaged and named
 """
 
