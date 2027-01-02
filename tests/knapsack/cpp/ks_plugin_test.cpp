@@ -96,8 +96,8 @@ void verifyIncremental() {
           std::to_string(steps) +
                   " random moves, every constraint's incremental raw total == full recompute");
     for (std::size_t c = 0; c < rows.size(); ++c) {
-        check(nonZero[c] > 0, rows[c].name + " is non-zero on " +
-                                      std::to_string(nonZero[c]) + " of the walk's states");
+        check(nonZero[c] > 0, rows[c].name + " is non-zero on " + std::to_string(nonZero[c]) +
+                                      " of the walk's states");
     }
     std::printf("\n");
 }
@@ -220,7 +220,8 @@ void verifyConstraintTotals() {
     check(std::fabs(-hard - static_cast<double>(score.hard)) < 1e-9 &&
                   std::fabs(-soft - score.soft) < 1e-9,
           "per-constraint totals sum to the reported score");
-    check(calculator.constraint_totals().size() == 7, "one total per assembled component");
+    check(calculator.constraint_totals().size() == defaultConstraints().info().size(),
+          "one total per assembled component");
     bool oneEach = true;
     for (const auto& entry : calculator.constraint_costs())
         oneEach = oneEach && entry.is_global && entry.unit_costs.size() == 1;
@@ -377,9 +378,9 @@ void verifyCatalog() {
     std::printf("== (i) Catalog and guards ==\n");
     using optimaru::Level;
     const auto rows = defaultConstraints().info();
-    for (const char* name :
-         {"knapsackCapacityCost", "resourceCapacityCost", "mandatoryItemsCost", "forbiddenItemsCost",
-          "selectionGroupBoundsCost", "itemDependencyCost", "selectedValueCost"}) {
+    for (const char* name : {"knapsackCapacityCost", "resourceCapacityCost", "mandatoryItemsCost",
+                             "forbiddenItemsCost", "selectionGroupBoundsCost", "itemDependencyCost",
+                             "selectedValueCost"}) {
         const bool reward = std::string(name) == "selectedValueCost";
         const auto found = std::find_if(rows.begin(), rows.end(),
                                         [&](const auto& row) { return row.name == name; });

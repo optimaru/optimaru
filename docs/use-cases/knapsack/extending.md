@@ -3,24 +3,26 @@
 Add a constraint to the knapsack in six steps, from a change in Python to one that every solve uses by default.
 Each step is complete by itself: stop at the first one that does what you need.
 The engine's contracts are in [Extending a use case](../../extending.md);
-the model and its seven constraints are in the [guide](README.md).
+the model and its constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-three-functions) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | tests, the Python reference scorer |
+| [2](#2-a-new-constraint-from-three-functions) | Add a constraint, off by default | one header, one Python class |
+| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the term in the full recompute |
+| [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
+
+You write no name into a list. The build makes the lists of constraints and moves from the files (`scripts/catalog.py`), in the order of the file names. Bin packing works the same way, and the draft pull request [Example of adding a cost](https://github.com/optimaru/optimaru/pull/376) shows all the files there.
 
 The example is `unusedCapacityCost`: the capacity the selected items leave unused. It makes the search prefer a full knapsack.
 
 ## How a selection is scored
 
-- All seven constraints are **global**: each keeps one raw total for the whole selection. It is told about every item that becomes selected or stops being selected, and is asked for its total at every score.
+- All constraints are **global**: each keeps one raw total for the whole selection. It is told about every item that becomes selected or stops being selected, and is asked for its total at every score.
 - Every solve searches on an assembly of these components (`cpp/ks/score/constraint/`): the default one, `defaultConstraints()`, or the ones you pass as `constraints=`.
-- A default solve reports the score of the full recompute, `ScoreCalculator::score()` in `cpp/ks/score/calculation/score_calculator.cpp`: the seven defaults written out by hand. Tests check that both give the same score.
+- The full recompute, `ScoreCalculator::score()` in `cpp/ks/score/calculation/score_calculator.cpp`, scores a finished selection with the same components, built from nothing. The tests compare the incremental score with it.
 
 ## 1. Change a constraint that exists
 
@@ -129,15 +131,7 @@ Rules for the component:
 - A hard constraint returns whole numbers.
 - A reward (a quantity to maximize, such as `selectedValueCost`) returns 0 or less and sets `reward = true; level_flippable = false;` in its constructor.
 
-**2. The assembly**, `cpp/ks/constraints.hpp`: include the header and add one line to `defaultConstraints()`, before `SelectedValueCost`:
-
-```cpp
-    assembly.emplace<UnusedCapacityCost>();
-```
-
-Python sees only constraints listed here. At weight 0 it changes no default score.
-
-**3. The Python spec**, `optimaru/knapsack/_constraints/unused_capacity_cost.py`:
+**2. The Python spec**, `optimaru/knapsack/_constraints/unused_capacity_cost.py`:
 
 ```python
 from ..._constraint import Constraint
@@ -158,7 +152,7 @@ class UnusedCapacityCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in `optimaru/knapsack/constraints.py`: the import `from ._constraints.unused_capacity_cost import UnusedCapacityCost`, `unused_capacity_cost = UnusedCapacityCost()` with the other instances, that instance in `_DEFAULTS` before `selected_value_cost`, and both names in `__all__`.
+The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score.
 
 Build and use it (`problem` and `get_constraints` are from step 1):
 
@@ -166,6 +160,8 @@ Build and use it (`problem` and `get_constraints` are from step 1):
 export OPTIMARU_USE_CASES=knapsack
 uv sync                                    # rebuilds optimaru.knapsack._core
 ```
+
+The build also rewrites `optimaru/knapsack/_catalog.py`, which imports the class and makes its instance `unused_capacity_cost`. Commit that file with yours.
 
 ```python
 from optimaru.knapsack.constraints import UnusedCapacityCost
@@ -183,39 +179,56 @@ On n500 this prints `[0.0] 17445`: the knapsack is full. A default solve of the 
 
 ## 3. Check it
 
-**A case worked out by hand**, in `verifyRawCostsByHand()` of `tests/knapsack/cpp/ks_plugin_test.cpp`: a positive total and its score at a weight. Add two zero cases, at the capacity and over it.
+**A test file of its own**, `tests/knapsack/test_unused_capacity_cost.py`: cases worked out by hand, one of them free of cost, and a solve that compares every score with a full recompute.
 
-```cpp
-        // unusedCapacityCost is off by default, so score it once with a weight.
-        KnapsackProblem p = basicInstance();
-        select(p, {1});  // B: 4 on 10
-        check(rawCosts(p, "unusedCapacityCost") == Costs{6.0},
-              "unusedCapacityCost: [6] (B, 4 on 10)");
-        DecomposedCalculator calculator;
-        defaultConstraints().weight("unusedCapacityCost", 3).into(calculator);
-        check(sameScore(scoreWith(calculator, p), Score{0, 7.0 - 18.0}),
-              "unusedCapacityCost at weight 3: 3 x 6 soft off the value 7");
+```python
+"""unused_capacity_cost: worked out by hand, and its incremental score against a full recompute."""
+
+import pytest
+
+from optimaru import knapsack
+from optimaru.knapsack.constraints import UnusedCapacityCost, get_constraints, score
+from optimaru.knapsack.models import ItemModel, KnapsackProblemModel
+
+from .._settings import step_limited
+
+OTHERS = [spec for spec in get_constraints() if spec.name != "unused_capacity_cost"]
+
+
+def selected(*ids):
+    """A weighs 6, B 4 and C 5, on a capacity of 10."""
+    sizes = {"A": (6, 9), "B": (4, 7), "C": (5, 8)}
+    items = [ItemModel(id=i, weight=w, value=v, selected=i in ids) for i, (w, v) in sizes.items()]
+    return KnapsackProblemModel(capacity=10, items=items)
+
+
+@pytest.mark.parametrize(("ids", "cost"), [("B", 6), ("AB", 0), ("ABC", 0)])  # below, at and over the capacity
+def test_the_cost_by_hand(ids, cost):
+    picks = [*OTHERS, UnusedCapacityCost(weight=3)]
+    costs = knapsack.constraint_costs(selected(*ids), picks)
+    assert costs["unused_capacity_cost"]["costs"] == [cost]
+    assert score(costs, [UnusedCapacityCost(weight=3)]) == (0, -3 * cost)
+
+
+def test_a_solve_keeps_the_score_right():
+    picks = [*OTHERS, UnusedCapacityCost(weight=1)]
+    solved = knapsack.solve(selected(), config=step_limited(knapsack, 5_000), constraints=picks, full_assert=True)
+    assert (solved.score_hard, solved.score_soft) == (0, 16)  # A and B fill the knapsack
 ```
 
 ```sh
+uv run pytest -q tests/knapsack tests/test_constraints_contract.py
 cmake -B build -DOPTIMARU_USE_CASES=knapsack && cmake --build build -j
-ctest --test-dir build --output-on-failure
+ctest --test-dir build --output-on-failure        # ks_test and ks_plugin_test
 ```
 
-**The lists of constraints.** The tests list every constraint, so they fail until you add the eighth:
+The other tests find the new constraint by themselves. `ks_plugin_test` walks at random with every constraint at a weight and compares each total with a fresh calculation.
 
-| File | What to add |
-| --- | --- |
-| `tests/knapsack/cpp/ks_plugin_test.cpp` | the name in `kCatalogNames` and the loops over it; the total in `expectedTotals()`, computed from the facts; the counts of 7; the row in `verifyCatalog()`, where `rowIs()` must compare `row.default_enabled` with `weight > 0.0` |
-| `tests/knapsack/test_constraint_specs.py` | the name, the instance, the `constraint_info()` row and the raw total by hand; a case that picks it, at a weight and on the hard level |
-| `tests/knapsack/reference_knapsack.py`, the independent scorer in Python | `REFERENCE_NAMES`, `ENGINE_NAME`, `REFERENCE_DEFAULTS`, and the total in `constraint_costs()`, below |
-| [README.md](README.md) | the row in the constraint table, equal to `knapsack.constraint_info()` |
+**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `knapsack.constraint_info()`, and a line to `CHANGELOG.md`.
 
-```python
-        "unused_capacity": [max(0, problem["capacity"] - weight)],
-```
+A maintainer adds the constraint to the independent scorer, `tests/knapsack/reference_knapsack.py`, after your pull request.
 
-**Incremental against full.** Solve with every score checked against a full recompute. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
+**On a problem of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
 knapsack.solve(problem, time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
@@ -248,37 +261,11 @@ The example is the second row and has nothing left to cut. With a `cost()` that 
 
 ## 5. Put it on the default path
 
-Do this when every solve should use the constraint. `ks_plugin_test` fails from the moment the weight is not 0 until the full recompute adds the constraint too.
-
-**1. The weight**, in the component: `static constexpr double kDefaultWeight = 1.0;`. It must be a whole number, because the full recompute adds in `int64`.
-
-**2. The term**, in `cpp/ks/score/calculation/`. Add a field to `RawCosts` in `score_calculator.hpp`, and to its `operator==`:
-
-```cpp
-    std::int64_t capacityUnused = 0;     // unusedCapacityCost
-```
-
-In `score_calculator.cpp`, include the header, read the weight off the component as `kUnusedWeight`, and add the weight to the first `static_assert` and the level to the second. Then the total in `rawCosts()`, stored in `raw.capacityUnused`, and the term in `score()`:
-
-```cpp
-    // unusedCapacityCost
-    const std::int64_t capacityUnused = load < problem.capacity ? problem.capacity - load : 0;
-```
-
-```cpp
-    score.soft = static_cast<double>(kValueWeight * raw.value - kUnusedWeight * raw.capacityUnused);
-```
-
-**3. The checks that compare both sides**
-
-- `ks_plugin_test.cpp`: `expectedTotals()` reads `raw.capacityUnused`; the row in `verifyCatalog()` has weight 1.
-- `ks_test.cpp`: the eighth entry in `catalogOrder()`, `kCatalogNames` and the loops of `verifyIncrementalWalk()`.
-- Python: the weight in `REFERENCE_DEFAULTS` and in `test_constraint_info_reports_the_cpp_defaults`.
-
-**4. What states a score at the defaults**, and changes with it
+Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 1.0;`. What states a score at the defaults changes with it:
 
 - Expected scores in `ks_test`, `verifyPartialAssemblies()` of `ks_plugin_test`, `test_constraint_specs.py` and `test_solve.py`.
-- The constraint table, lists and counts in [README.md](README.md), [python.md](python.md), the C++ comments and the Python docstrings.
+- The independent scorer, `tests/knapsack/reference_knapsack.py`, which the tests compare the default score with.
+- The constraint table and lists in [README.md](README.md), [python.md](python.md), the C++ comments and the Python docstrings.
 - The published results of [`benchmarks/knapsack`](../../../benchmarks/knapsack) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
@@ -333,14 +320,11 @@ Against CP-SAT, after step 5: `uv run knapsack-compare --seconds 10 --workers 8`
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/ks/score/constraint/<subject>_cost.hpp` | new | | the totals it keeps, `idle_at_weight_zero()` | weight |
-| `cpp/ks/constraints.hpp` | include, `emplace` | | | |
-| `_constraints/unused_capacity_cost.py`, `constraints.py` | spec; import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
-| `tests/knapsack/cpp/ks_plugin_test.cpp` | | case, totals, counts | | totals, row |
-| `tests/knapsack/test_constraint_specs.py` | | lists, cases | | row, expected scores |
-| `tests/knapsack/reference_knapsack.py` | | the constraint | | weight |
-| `docs/use-cases/knapsack/README.md`, `python.md` | | table row | | defaults |
-| `cpp/ks/score/calculation/score_calculator.hpp`, `.cpp` | | | | `RawCosts` field, the term |
-| `tests/knapsack/cpp/ks_test.cpp` | | | | totals, expected scores |
+| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
+| `_catalog.py` | rewritten by the build | | | |
+| `tests/knapsack/test_<subject>_cost.py` | | new | | expected scores |
+| `docs/use-cases/knapsack/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| the other tests in `tests/knapsack/`, the reference scorer | | | | expected scores |
 | `benchmarks/knapsack` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

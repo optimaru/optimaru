@@ -87,10 +87,10 @@ again = knapsack.solve(with_initial_solution(problem, solved), time_limit_second
 |---|---|
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: `1` = selected, `0` = not, `-1` = undecided for a moment inside ruin and recreate) |
 | `score/constraint/` | one component per constraint; `constraints.hpp` assembles the default set |
-| `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
+| `score/calculation/score_calculator.cpp` | the checks, the lookups and the full recompute |
 | `construct/construction.cpp` | the greedy; `tests/knapsack/reference_knapsack.py` holds the same rule, and tests compare them |
-| `move/custom/core_repack_move.hpp` | `CoreRepackMove` |
-| `solver.cpp` | the engine setup; register a move of your own in `registerMoves`. `custom_moves.share` is 0.001: the moves there cost much more than a flip |
+| `move/custom/` | one file per move, each with its switch in `config.custom_moves`; a new file `<subject>_move.hpp` is registered by the build |
+| `solver.cpp` | the engine setup. `custom_moves.share` is 0.001: the moves there cost much more than a flip |
 
 Build and test:
 

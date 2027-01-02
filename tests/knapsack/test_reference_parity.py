@@ -204,7 +204,7 @@ def test_undecided_items_score_as_not_selected():
         values = [rng.choice([-1, 0, 1]) for _ in problem["items"]]
         core = Model.model_validate(problem).to_core()
         core.set_assignment(values)
-        totals = {name: sum(entry["costs"]) for name, entry in knapsack.constraint_costs(core).items()}
+        totals = {name: sum(entry["costs"]) for name, entry in knapsack.constraint_costs(core, REFERENCED).items()}
         data = _with_selection(problem, [value == 1 for value in values])
         assert totals == _ref_totals(data)
         result = knapsack.calculate_score(core)
