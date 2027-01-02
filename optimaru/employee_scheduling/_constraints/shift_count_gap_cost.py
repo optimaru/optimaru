@@ -10,6 +10,7 @@ class ShiftCountGapCost(_EsConstraint):
     """
 
     name = "shift_count_gap_cost"
+    in_defaults = False
     label_en = "Shift count gap"
     label_ko = "근무 수 격차"
     description_en = (

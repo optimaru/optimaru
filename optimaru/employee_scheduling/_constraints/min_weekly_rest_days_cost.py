@@ -10,6 +10,7 @@ class MinWeeklyRestDaysCost(_Scoped):
     """
 
     name = "min_weekly_rest_days_cost"
+    in_defaults = False
     label_en = "Min rest days per week"
     label_ko = "주간 최소 휴무일"
     description_en = (

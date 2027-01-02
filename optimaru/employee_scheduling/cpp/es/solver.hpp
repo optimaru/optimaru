@@ -1,9 +1,14 @@
 #ifndef ES_SOLVER_HPP
 #define ES_SOLVER_HPP
 
+#include <memory>
 #include <utility>
+#include <vector>
 
+#include "es/catalog/moves.hpp"
 #include "es/model/domain.hpp"
+#include "es/move/custom/penalized_employees.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solver_config.hpp"
 
@@ -55,16 +60,16 @@ public:
         double change_weight = 0.75;
         double swap_weight = 0.25;
 
-        // Moves of this use case, beside change and swap.
-        bool smart_change_moves = false;
+        // The numbers of the moves in move/custom/, beside change and swap. Their switches are in
+        // own_moves below.
         int smart_change_candidate_count = 6;
+        // The greedy repair of hard violations after the search.
         bool employee_day_repair_moves = true;
         bool employee_run_repair_moves = true;
         int employee_run_repair_max_days = 3;
-        bool employee_window_moves = true;
         int employee_window_max_days = 3;
-        // How many partners a window move tries (move/custom/window_swap.hpp). More than 1: each
-        // swap is scored and the best proposed. 1: proposed unscored.
+        // How many partners a window move tries (move/custom/employee_window_swap_move.hpp). More
+        // than 1: each swap is scored and the best proposed. 1: proposed unscored.
         int employee_window_partners = 1;
         // Draw the partners from the employees eligible for the seed shift. The window's other
         // shifts are not checked.
@@ -74,18 +79,16 @@ public:
         double custom_move_probability = 0.30;
         bool employee_ruin_moves = true;
 
-        // Let the search leave a shift open (employeeIndex = -1). Useful when shifts are optional
-        // cover (shift_coverage_cost as a minimum) or there may be too few people, with
-        // unassigned_shifts_cost on soft. With that cost on hard an open shift is filled again
-        // anyway.
-        bool employee_unassign_moves = false;
-
         // For ordered lists; unused here.
         double relocate_weight = 0.5;
         double list_swap_weight = 0.3;
         double two_opt_weight = 0.2;
         double or_opt_weight = 0.0;
         double tail_swap_weight = 0.0;
+
+        // The moves of move/custom/*_move.hpp, each with its own switch:
+        // own_moves.on<UnassignMove>() = true.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
     };
 
     Solver() = default;
@@ -105,6 +108,17 @@ public:
 
 private:
     Config config_;
+};
+
+// What a move's `from(context)` can read (optimaru/move/custom/own_moves.hpp).
+struct MoveContext {
+    const Solver::Config& config;
+    const EmployeeSchedule& schedule;
+    // Per shift, who can work it (move/custom/eligible_employees.hpp); empty without guided_moves.
+    const std::shared_ptr<const std::vector<std::vector<int>>>& eligible;
+    // The employees with a hard violation, and the shifts of one employee.
+    const PenalizedGetter& penalized;
+    const ShiftsOfGetter& shiftsOf;
 };
 
 }  // namespace es

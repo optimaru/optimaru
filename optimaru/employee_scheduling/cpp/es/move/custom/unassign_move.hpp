@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "es/model/domain.hpp"
-#include "es/move/custom/window_swap.hpp"
+#include "es/move/custom/penalized_employees.hpp"
 #include "optimaru/move/custom/operators.hpp"
 #include "optimaru/utils/random.hpp"
 
@@ -28,6 +28,19 @@ namespace es {
 // without the calculator's getters gets the first selection only.
 class UnassignMove final : public optimaru::MoveOperator<EmployeeSchedule> {
 public:
+    static constexpr const char* kSetting = "employee_unassign";
+    static constexpr bool kDefaultOn = false;
+    static constexpr const char* kDescription =
+            "Leave a shift open, one from an overstaffed day and location or one of an "
+            "employee with a hard violation. Useful only when an open shift costs less than "
+            "a filled one, so put unassigned_shifts_cost on soft.";
+
+    template <typename Context>
+    static std::unique_ptr<UnassignMove> from(const Context& context) {
+        return std::make_unique<UnassignMove>(context.schedule, context.penalized,
+                                              context.shiftsOf);
+    }
+
     explicit UnassignMove(const EmployeeSchedule& schedule,
                           PenalizedGetter penalized = noPenalizedEmployees(),
                           ShiftsOfGetter shiftsOf = noShiftsOf())

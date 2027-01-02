@@ -11,6 +11,12 @@ struct MinRestCost final : GroupableAssignmentConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
+    template <typename Params>
+    static std::unique_ptr<MinRestCost> from(const Params& params) {
+        return std::make_unique<MinRestCost>(
+                kDefaultWeight, params.get("min_gap_minutes", ScoreCalculator::MIN_REST_MINUTES));
+    }
+
     explicit MinRestCost(double weight = kDefaultWeight,
                          Minutes minGapMinutes = ScoreCalculator::MIN_REST_MINUTES)
         : GroupableAssignmentConstraint("minRestCost", weight, kDefaultLevel),

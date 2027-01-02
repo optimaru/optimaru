@@ -10,6 +10,7 @@ class LocationRunLengthCost(_Scoped):
     """
 
     name = "location_run_length_cost"
+    in_defaults = False
     label_en = "Location run length"
     label_ko = "장소 연속 근무 일수"
     description_en = (

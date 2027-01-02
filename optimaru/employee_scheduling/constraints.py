@@ -1,6 +1,6 @@
 """Constraint specs: choose the cost function of a solve.
 
-Without ``constraints=``, `es.solve(schedule)` scores the eight default constraints at weight 1. With a list,
+Without ``constraints=``, `es.solve(schedule)` scores the default constraints. With a list,
 only the listed constraints are scored::
 
     import optimaru.employee_scheduling as es
@@ -38,77 +38,40 @@ from .._constraint import Disruption as Disruption
 from .._enterprise_constraint import EnterpriseConstraint
 from .._enterprise_constraint import enterprise_constraints as _enterprise_constraints
 from .._scoring import Score, instance_keys, score_costs
-from ._core import CONSTRAINT_NAMES
-from ._core import MAX_DAY as MAX_DAY
 
 # Every spec class and its ready-made instance (``required_skill_cost`` is ``RequiredSkillCost()``), one per file of
 # _constraints/. scripts/catalog.py writes the list.
 from . import _catalog
 from ._catalog import *  # noqa: F403
+from ._core import CONSTRAINT_NAMES
+from ._core import MAX_DAY as MAX_DAY
 
 adopt_spec_classes(globals())
 
-__all__ = ["ENTERPRISE_SPEC_CLASSES", "SPEC_CLASSES", "Constraint", "Level", "Score", "enterprise_constraints", "get_constraints", "instance_keys", "list_constraints", "score"]
+__all__ = [
+    "ENTERPRISE_SPEC_CLASSES",
+    "SPEC_CLASSES",
+    "Constraint",
+    "Level",
+    "Score",
+    "enterprise_constraints",
+    "get_constraints",
+    "instance_keys",
+    "list_constraints",
+    "score",
+]
 __all__ += _catalog.__all__
 
 
-#: Every spec, in the order of ``CONSTRAINT_NAMES``.
-SPEC_CLASSES: tuple[type[Constraint], ...] = (
-    RequiredSkillCost,
-    EmployeeUnavailabilityCost,
-    ShiftOverlapCost,
-    MaxOneShiftPerDayCost,
-    MinRestCost,
-    UndesiredDayCost,
-    DesiredDayCost,
-    DesiredShiftCost,
-    ShiftCountImbalanceCost,
-    MaxConsecutiveDaysCost,
-    MinConsecutiveDaysCost,
-    MaxConsecutiveDaysOffCost,
-    RestAfterConsecutiveWorkCost,
-    MaxWeeklyMinutesCost,
-    MinWeeklyMinutesCost,
-    MinWeeklyRestDaysCost,
-    AssignmentCost,
-    UnassignedShiftsCost,
-    ShiftCountGapCost,
-    WeeklyMinutesGapCost,
-    ShiftCoverageCost,
-    LocationRunLengthCost,
-    RestAfterLocationRunCost,
-    LocationRunGapCost,
-    WorkerLocationCountCost,
-    DayPatternCost,
-    TargetDaysOffCost,
-    WorkerDayCountInRangeCost,
-    LocationImbalanceCost,
-    WorkerPairingCost,
+#: Every spec this engine scores, in the order of ``CONSTRAINT_NAMES``.
+SPEC_CLASSES: tuple[type[Constraint], ...] = tuple(
+    spec
+    for spec in map(vars(_catalog).get, _catalog.__all__)
+    if isinstance(spec, type) and not issubclass(spec, Disruption | EnterpriseConstraint)
 )
-
 
 #: Every Enterprise spec (see `enterprise_constraints()`): checked here and sent to the API, not scored here.
-ENTERPRISE_SPEC_CLASSES: tuple[type[EnterpriseConstraint], ...] = (
-    WeekendShareImbalanceCost,
-    SplitWeekendCost,
-    BackwardRotationCost,
-    MaxConsecutiveNightsCost,
-    NightShareImbalanceCost,
-    MinSeniorPerDayCost,
-    ShiftStartVariationCost,
-    MaxTotalMinutesCost,
-    MaxWorkingWeekendsCost,
-    MaxConsecutiveWeekendsCost,
-    IdenticalWeekendShiftCost,
-    RollingWindowCost,
-    MinConsecutiveDaysOffCost,
-    WeeklyContinuousRestCost,
-    MinTotalMinutesCost,
-    UndesiredShiftCost,
-    ShiftNearDayOffCost,
-    MaxDistinctLocationsCost,
-    SiteChangeRestCost,
-)
+ENTERPRISE_SPEC_CLASSES: tuple[type[EnterpriseConstraint], ...] = tuple(map(type, _enterprise_constraints(globals())))
 
 
 def enterprise_constraints() -> list[Constraint]:
@@ -128,7 +91,7 @@ def list_constraints() -> list[str]:
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
-    """The cost function to solve with: the eight default constraints, or the list given.
+    """The cost function to solve with: the default constraints, or the list given.
 
     Only the listed constraints are scored, one named several times once per pick. An empty list raises
     ValueError. For example::

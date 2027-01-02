@@ -12,6 +12,14 @@ namespace es {
 struct TargetDaysOffCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr bool kInDefaults = false;
+
+    template <typename Params>
+    static std::unique_ptr<TargetDaysOffCost> from(const Params& params) {
+        return std::make_unique<TargetDaysOffCost>(kDefaultWeight,
+                                                   params.get("target_days", std::vector<int>{}),
+                                                   params.get("min_count", 0));
+    }
 
     explicit TargetDaysOffCost(double weight = kDefaultWeight, std::vector<int> targetDays = {},
                                int minCount = 0)

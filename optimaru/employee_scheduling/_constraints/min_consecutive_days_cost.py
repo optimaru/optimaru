@@ -8,6 +8,7 @@ class MinConsecutiveDaysCost(_Scoped):
     """Days missing to `value` in a run of consecutive worked days. Default: soft, weight 1."""
 
     name = "min_consecutive_days_cost"
+    in_defaults = False
     label_en = "Min consecutive work days"
     label_ko = "최소 연속 근무일"
     description_en = (

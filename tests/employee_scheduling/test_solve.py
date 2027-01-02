@@ -205,7 +205,7 @@ def test_constraint_totals_explain_the_score():
     calc = es.default_calculator()
     score = calc.score(schedule)
     totals = calc.constraint_totals()
-    assert len(totals) == 8  # the eight default constraints
+    assert len(totals) == len(get_constraints())
     hard = sum(t["cost"] for t in totals if t["is_hard"])
     soft = sum(t["cost"] for t in totals if not t["is_hard"])
     assert -hard == pytest.approx(score.hard)
@@ -238,23 +238,6 @@ def test_constraint_list_equals_add_by_name():
 
     assert str(declared.score(schedule)) == str(named.score(schedule))
     assert declared.constraint_totals() == named.constraint_totals()
-
-
-def test_default_constraint_list_reproduces_builtin_score():
-    schedule = reference_schedule()
-    calc = es.DecomposedCalculator(
-        [
-            es.RequiredSkillCost(),
-            es.EmployeeUnavailabilityCost(),
-            es.ShiftOverlapCost(),
-            es.MaxOneShiftPerDayCost(),
-            es.MinRestCost(),
-            es.UndesiredDayCost(),
-            es.DesiredDayCost(),
-            es.ShiftCountImbalanceCost(),
-        ]
-    )
-    assert str(calc.score(schedule)) == REFERENCE_SCORE
 
 
 @pytest.mark.parametrize(

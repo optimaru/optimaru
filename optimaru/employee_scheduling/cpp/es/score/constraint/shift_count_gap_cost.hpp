@@ -10,6 +10,12 @@ namespace es {
 struct ShiftCountGapCost final : EsGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr bool kInDefaults = false;
+
+    template <typename Params>
+    static std::unique_ptr<ShiftCountGapCost> from(const Params& params) {
+        return std::make_unique<ShiftCountGapCost>(kDefaultWeight, params.get("tolerance", 0));
+    }
 
     explicit ShiftCountGapCost(double weight = kDefaultWeight, int tolerance = 0)
         : EsGlobalConstraint("shiftCountGapCost", weight, kDefaultLevel), tolerance_(tolerance) {}

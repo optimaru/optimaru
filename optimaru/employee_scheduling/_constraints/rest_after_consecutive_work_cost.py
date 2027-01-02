@@ -10,6 +10,7 @@ class RestAfterConsecutiveWorkCost(_Scoped):
     """
 
     name = "rest_after_consecutive_work_cost"
+    in_defaults = False
     label_en = "Rest after a work stretch"
     label_ko = "연속 근무 후 휴식"
     description_en = (

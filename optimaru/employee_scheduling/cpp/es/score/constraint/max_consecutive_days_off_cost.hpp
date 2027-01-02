@@ -11,6 +11,12 @@ namespace es {
 struct MaxConsecutiveDaysOffCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr bool kInDefaults = false;
+
+    template <typename Params>
+    static std::unique_ptr<MaxConsecutiveDaysOffCost> from(const Params& params) {
+        return std::make_unique<MaxConsecutiveDaysOffCost>(kDefaultWeight, params.get("value", 3));
+    }
 
     explicit MaxConsecutiveDaysOffCost(double weight = kDefaultWeight, int value = 3)
         : EsUnitConstraint("maxConsecutiveDaysOffCost", weight, kDefaultLevel), value_(value) {}

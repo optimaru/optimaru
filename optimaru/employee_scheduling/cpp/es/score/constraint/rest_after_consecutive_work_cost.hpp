@@ -13,6 +13,13 @@ namespace es {
 struct RestAfterConsecutiveWorkCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
+    static constexpr bool kInDefaults = false;
+
+    template <typename Params>
+    static std::unique_ptr<RestAfterConsecutiveWorkCost> from(const Params& params) {
+        return std::make_unique<RestAfterConsecutiveWorkCost>(
+                kDefaultWeight, params.get("work_days", 6), params.get("rest_days", 3));
+    }
 
     explicit RestAfterConsecutiveWorkCost(double weight = kDefaultWeight, int workDays = 6,
                                           int restDays = 3)

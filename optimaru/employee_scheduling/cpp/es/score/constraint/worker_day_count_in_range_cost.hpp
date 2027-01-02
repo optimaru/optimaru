@@ -14,6 +14,15 @@ namespace es {
 struct WorkerDayCountInRangeCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr bool kInDefaults = false;
+
+    template <typename Params>
+    static std::unique_ptr<WorkerDayCountInRangeCost> from(const Params& params) {
+        return std::make_unique<WorkerDayCountInRangeCost>(
+                kDefaultWeight, params.get("lo", 0), params.get("hi", -1),
+                params.get("min_count", 0), params.get("max_count", -1),
+                params.get("location", std::string()));
+    }
 
     explicit WorkerDayCountInRangeCost(double weight = kDefaultWeight, int lo = 0, int hi = -1,
                                        int minCount = 0, int maxCount = -1,

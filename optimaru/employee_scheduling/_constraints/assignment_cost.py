@@ -10,6 +10,7 @@ class AssignmentCost(_Scoped):
     """
 
     name = "assignment_cost"
+    in_defaults = False
     label_en = "Assignment cost"
     label_ko = "배정 비용"
     description_en = (

@@ -67,6 +67,13 @@ struct DayPatternProjectionContext final : optimaru::SharedConstraintContext {
 struct DayPatternCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr bool kInDefaults = false;
+
+    template <typename Params>
+    static std::unique_ptr<DayPatternCost> from(const Params& params) {
+        return std::make_unique<DayPatternCost>(kDefaultWeight,
+                                                params.get("pattern", std::string()));
+    }
 
     explicit DayPatternCost(double weight = kDefaultWeight, std::string pattern = {})
         : EsUnitConstraint("dayPatternCost", weight, kDefaultLevel), context_(&localContext_) {
