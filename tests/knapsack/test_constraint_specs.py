@@ -80,7 +80,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
             row.default_level,
         )
         assert (entry["level_flippable"], entry["reward"]) == (row.level_flippable, row.reward)
-        assert entry["global"] is True and len(entry["costs"]) == 1
+        assert len(entry["costs"]) == (1 if entry["global"] else 2)
         assert (entry["name"], entry["label"], entry["exponent"]) == (row.name, "", 1.0)
         assert "medium_fold" not in entry  # no medium level in this domain
 

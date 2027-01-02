@@ -151,7 +151,7 @@ Either way it is in `defaultConstraints()`, which is what Python can pick from, 
 `ScoreCalculator::score()` (`calculateScore()` in vehicle routing and pickup and delivery), which builds the
 same components from nothing. Two kinds are not in that set:
 
-- a component that needs settings to exist, such as employee scheduling's constraints with parameters. It says
+- a component that needs settings to exist, and every opt-in constraint of employee scheduling. It says
   `static constexpr bool kInDefaults = false;`, and its Python class `in_defaults = False`;
 - [a build's own constraints](build-extensions.md#constraints-beyond-the-default-assembly).
 

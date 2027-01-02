@@ -101,7 +101,7 @@ def test_constraint_costs_are_the_raw_costs_by_hand():
             continue
         entry = raw[row.name]
         assert (entry["weight"], entry["level"]) == (row.default_weight, row.default_level)
-        assert (entry["level_flippable"], entry["reward"]) == (True, False)
+        assert (entry["level_flippable"], entry["reward"]) == (row.level_flippable, row.reward)
         if row.name in expected:
             assert entry["global"] is (row.name in GLOBALS)
         assert (entry["name"], entry["label"]) == (row.name, "")

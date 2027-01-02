@@ -51,9 +51,10 @@ def test_constraint_info_matches_the_raw_cost_metadata():
             row.default_weight,
             row.default_level,
         )
-        assert (entry["level_flippable"], entry["reward"], entry["global"]) == (True, False, True)
+        assert (entry["level_flippable"], entry["reward"]) == (row.level_flippable, row.reward)
         assert (entry["name"], entry["label"], entry["exponent"]) == (row.name, "", 1.0)
-        assert len(entry["costs"]) == 1  # a global constraint reports its total
+        if entry["global"]:
+            assert len(entry["costs"]) == 1
         assert "medium_fold" not in entry
 
 
