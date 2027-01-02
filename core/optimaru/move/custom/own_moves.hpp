@@ -62,6 +62,12 @@ struct MadeFromContext<Move, Context,
                        std::void_t<decltype(Move::from(std::declval<const Context&>()))>>
     : std::true_type {};
 
+// A `from` that is no template. A template takes every context.
+template <typename Move, typename = void>
+struct HasPlainFrom : std::false_type {};
+template <typename Move>
+struct HasPlainFrom<Move, std::void_t<decltype(&Move::from)>> : std::true_type {};
+
 template <typename Move, typename = void>
 struct OwnMoveWeight {
     static constexpr double value = 1.0;
@@ -79,6 +85,8 @@ std::unique_ptr<Move> make_own_move(const Context& context) {
     if constexpr (detail::MadeFromContext<Move, Context>::value) {
         return Move::from(context);
     } else {
+        static_assert(!detail::HasPlainFrom<Move>::value,
+                      "from() does not take the context of this use case's solver");
         return std::make_unique<Move>();
     }
 }

@@ -140,7 +140,7 @@ says what the switch is:
 static constexpr const char* kSetting = "my";        // config.custom_moves.my
 static constexpr bool kDefaultOn = false;
 static constexpr const char* kDescription = "...";   // the text in _core.pyi
-static constexpr double kWeight = 0.25;              // optional, 1 without it
+static constexpr double kWeight = 0.25;              // optional, above 0; 1 without it
 ```
 
 `uv sync` also writes the switch into `_core.pyi`: commit that file with yours.
