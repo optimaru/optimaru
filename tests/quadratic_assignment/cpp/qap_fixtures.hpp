@@ -3,7 +3,6 @@
 #define QAP_TEST_FIXTURES_HPP
 
 #include <algorithm>
-#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <numeric>
@@ -25,28 +24,16 @@ using optimaru::testing::check;
 using optimaru::testing::failures;
 using optimaru::testing::sameScore;
 
-// In catalog order.
-inline constexpr std::array<const char*, 5> kConstraintNames = {
-        "pinnedAssignmentsCost", "forbiddenAssignmentsCost", "locationCapacityCost",
-        "assignmentCost", "flowDistanceCost"};
-inline constexpr std::size_t kConstraintCount = kConstraintNames.size();
-
-// The full recompute's raw costs, in catalog order.
-inline std::vector<std::int64_t> perConstraint(const ScoreCalculator::RawCosts& raw) {
-    return {raw.pinnedAssignmentsCost, raw.forbiddenAssignmentsCost, raw.locationCapacityCost,
-            raw.assignmentCost, raw.flowDistanceCost};
-}
-
-// Each component's unit costs summed, in assembly order. Equal to perConstraint() for the default
-// assembly; a constraint missing from kConstraintNames makes the lengths differ.
-inline std::vector<std::int64_t> assemblyTotals(const DecomposedCalculator& calculator) {
-    std::vector<std::int64_t> totals;
+// The raw cost of a default constraint, per location or one total.
+inline std::vector<double> rawCosts(QuadraticAssignmentProblem& problem, const std::string& name) {
+    ScoreCalculator::prepare(problem);
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(problem);
     for (const auto& entry : calculator.constraint_costs()) {
-        double sum = 0.0;
-        for (double cost : entry.unit_costs) sum += cost;
-        totals.push_back(static_cast<std::int64_t>(sum));
+        if (entry.name == name) return entry.unit_costs;
     }
-    return totals;
+    return {};
 }
 
 // Facilities F1..Fn and locations L1..Ln, all matrices 0, nothing placed.

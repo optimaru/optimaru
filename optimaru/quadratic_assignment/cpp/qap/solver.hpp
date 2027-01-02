@@ -3,10 +3,12 @@
 
 #include <utility>
 
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/solver_config.hpp"
+#include "qap/catalog/moves.hpp"
 #include "qap/model/domain.hpp"
 
 namespace qap {
@@ -22,7 +24,10 @@ class Solver {
 public:
     // Shared settings: optimaru/solver_config.hpp. history_length 0 = clamp(8 * facility count,
     // 400, 3200); a stalled search restarts with twice the history, unless it starts from a seed.
-    struct Config : optimaru::SolverConfigBase<Score>, optimaru::AcceptanceConfig {};
+    struct Config : optimaru::SolverConfigBase<Score>, optimaru::AcceptanceConfig {
+        // The moves of move/custom/, each with its own switch. There are none yet.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
+    };
 
     Solver() = default;
     explicit Solver(Config config) : config_(std::move(config)) {}
@@ -43,6 +48,12 @@ public:
 
 private:
     Config config_;
+};
+
+// What a move's `from(context)` can read (optimaru/move/custom/own_moves.hpp).
+struct MoveContext {
+    const Solver::Config& config;
+    const QuadraticAssignmentProblem& problem;  // a full bijection, which a move keeps
 };
 
 }  // namespace qap

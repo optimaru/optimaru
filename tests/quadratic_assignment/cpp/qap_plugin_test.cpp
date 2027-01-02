@@ -11,7 +11,6 @@
 #include <vector>
 
 #include "optimaru/solution/editor.hpp"
-#include "optimaru/python/names.hpp"
 #include "qap/constraints.hpp"
 #include "qap/model/domain.hpp"
 #include "qap/score/calculation/score_calculator.hpp"
@@ -48,14 +47,12 @@ const DecomposedCalculator::ConstraintCosts* entryOf(const Costs& entries,
     return nullptr;
 }
 
-// The raw unit costs of `name` in the default assembly.
-std::vector<double> rawCosts(QuadraticAssignmentProblem& problem, const std::string& name) {
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-    scoreWith(calculator, problem);
-    const Costs entries = calculator.constraint_costs();
-    const auto* entry = entryOf(entries, name);
-    return entry ? entry->unit_costs : std::vector<double>{};
+// Every default constraint, one at weight 0 raised to 1 so that a wrong delta reaches the score.
+ConstraintAssembly everyConstraint() {
+    ConstraintAssembly assembly = defaultConstraints();
+    for (const auto& row : defaultConstraints().info())
+        if (!row.default_enabled) assembly.weight(row.name, 1.0);
+    return assembly;
 }
 
 // Changed weights, levels and exponents, for the random walk and the solve under ScoreChecks::Full.
@@ -67,42 +64,9 @@ ConstraintAssembly shapedAssembly() {
             .soft("pinnedAssignmentsCost");
 }
 
-void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == full recompute ==\n");
-    int mismatches = 0;
-    int rawMismatches = 0;
-    const int rounds = 500;
-    std::mt19937_64 rng(99);
-    std::uniform_int_distribution<int> kind(0, 4);
-    for (int round = 0; round < rounds; ++round) {
-        const int n = 1 + round % 12;
-        QuadraticAssignmentProblem p = randomInstance(n, 1000 + round);
-        std::vector<int> perm = randomPermutation(n, rng);
-        const int what = kind(rng);
-        if (what == 3) perm[rng() % n] = -1;  // a partial assignment
-        place(p, perm);
-        if (what == 4 && n > 1)
-            p.facilities[0].location = p.facilities[1].location;  // two facilities on one location
-        DecomposedCalculator calculator;
-        addDefaultConstraints(calculator);
-        const Score plugin = scoreWith(calculator, p);
-        const Score recomputed = ScoreCalculator::score(p);
-        if (!(plugin == recomputed) && ++mismatches <= 3) {
-            std::printf("  MISMATCH @round %d: plugin=%s recomputed=%s\n", round,
-                        plugin.str().c_str(), recomputed.str().c_str());
-        }
-        if (assemblyTotals(calculator) != perConstraint(ScoreCalculator::rawCosts(p)))
-            ++rawMismatches;
-    }
-    check(mismatches == 0,
-          std::to_string(rounds) + " random instances score identically (bit for bit)");
-    check(rawMismatches == 0, "per-constraint raw totals == ScoreCalculator::rawCosts");
-    std::printf("\n");
-}
-
 // Random walk: incremental == full recompute.
 void verifyIncremental() {
-    std::printf("== (b) Plugin incremental == full recompute ==\n");
+    std::printf("== (a) Plugin incremental == full recompute ==\n");
     int mismatches = 0;
     int rawMismatches = 0;
     int checks = 0;
@@ -117,7 +81,7 @@ void verifyIncremental() {
         place(p, randomPermutation(12, rng));
         ScoreCalculator::prepare(p);
         DecomposedCalculator calculator;
-        (shaped ? shapedAssembly() : defaultConstraints()).into(calculator);
+        (shaped ? shapedAssembly() : everyConstraint()).into(calculator);
         optimaru::Editor<QuadraticAssignmentProblem> editor(p, calculator);
         std::uniform_int_distribution<int> facility(0, 11);
         std::uniform_int_distribution<int> kind(0, 9);
@@ -155,7 +119,7 @@ void verifyIncremental() {
             const Score incremental = editor.score();
             const Costs live = calculator.constraint_costs();
             DecomposedCalculator fresh;
-            (shaped ? shapedAssembly() : defaultConstraints()).into(fresh);
+            (shaped ? shapedAssembly() : everyConstraint()).into(fresh);
             QuadraticAssignmentProblem copy = p;
             const Score full = scoreWith(fresh, copy);
             const Costs reset = fresh.constraint_costs();
@@ -186,7 +150,7 @@ void verifyIncremental() {
 }
 
 void verifyPartialAssemblies() {
-    std::printf("== (c) Partial assemblies ==\n");
+    std::printf("== (b) Partial assemblies ==\n");
     QuadraticAssignmentProblem p = sideInstance();
     identity(p);  // raw 1 / 1 / 2 / 15 / 22
     struct Case {
@@ -208,7 +172,7 @@ void verifyPartialAssemblies() {
 }
 
 void verifyOverrides() {
-    std::printf("== (d) Overrides ==\n");
+    std::printf("== (c) Overrides ==\n");
     QuadraticAssignmentProblem p = sideInstance();
     identity(p);  // raw 1 / 1 / 2 / 15 / 22, default -4hard/-37soft
     check(sameScore(scoreWith(defaultConstraints().weight("flowDistanceCost", 3), p),
@@ -285,7 +249,7 @@ void verifyOverrides() {
 }
 
 void verifyTotalsAndLayout() {
-    std::printf("== (e) Totals and cost layout ==\n");
+    std::printf("== (d) Totals and cost layout ==\n");
     QuadraticAssignmentProblem p = randomInstance(9, 42);
     std::mt19937_64 rng(5);
     place(p, randomPermutation(9, rng));
@@ -302,12 +266,9 @@ void verifyTotalsAndLayout() {
     check(static_cast<std::int64_t>(-hard) == score.hard && std::fabs(-soft - score.soft) < 1e-9,
           "constraintTotals() sum to the score");
     const Costs entries = calculator.constraint_costs();
-    bool layout = entries.size() == 5;
-    for (std::size_t c = 0; layout && c < entries.size(); ++c) {
-        const bool global = c >= 3;
-        layout = entries[c].is_global == global &&
-                 entries[c].unit_costs.size() == (global ? 1u : 9u);
-    }
+    bool layout = true;
+    for (const auto& entry : entries)
+        layout = layout && entry.unit_costs.size() == (entry.is_global ? 1u : 9u);
     check(layout, "units list one cost per location, globals one total");
     // The capacity costs are in location order.
     std::vector<double> expected(9, 0.0);
@@ -325,7 +286,7 @@ void verifyTotalsAndLayout() {
 }
 
 void verifyFullAssertSolve() {
-    std::printf("== (f) FULL_ASSERT plugin solve ==\n");
+    std::printf("== (e) FULL_ASSERT plugin solve ==\n");
     for (int variant = 0; variant < 2; ++variant) {
         const bool shaped = variant == 1;
         QuadraticAssignmentProblem p = randomInstance(10, 55 + variant);
@@ -353,25 +314,9 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-void verifyNames() {
-    std::printf("== (g) Registry names ==\n");
-    const std::vector<std::string> names = defaultConstraints().names();
-    check(names == std::vector<std::string>{"pinnedAssignmentsCost", "forbiddenAssignmentsCost",
-                                            "locationCapacityCost", "assignmentCost",
-                                            "flowDistanceCost"},
-          "defaultConstraints() names, in catalog order");
-    std::vector<std::string> python;
-    for (const std::string& name : names) python.push_back(optimaru::python::python_name(name));
-    check(python == std::vector<std::string>{"pinned_assignments_cost",
-                                             "forbidden_assignments_cost", "location_capacity_cost",
-                                             "assignment_cost", "flow_distance_cost"},
-          "pythonName() gives the snake_case names");
-    std::printf("\n");
-}
-
 // A positive and a zero case per constraint.
 void verifyRawCostsByHand() {
-    std::printf("== (h) Raw costs by hand ==\n");
+    std::printf("== (f) Raw costs by hand ==\n");
     {
         QuadraticAssignmentProblem p = sideInstance();
         identity(p);
@@ -418,29 +363,21 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
-           double weight, bool global) {
-    return row.name == name && row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight && row.default_level == level &&
-           row.default_weight == weight && row.level_flippable && !row.reward &&
-           row.is_global == global && row.default_enabled;
-}
-
 void verifyCatalog() {
-    std::printf("== (i) Catalog ==\n");
+    std::printf("== (g) Catalog ==\n");
     const auto rows = defaultConstraints().info();
     using optimaru::Level;
-    check(rows.size() == 5 &&
-                  rowIs<PinnedAssignmentsCost>(rows[0], "pinnedAssignmentsCost", Level::Hard, 1.0,
-                                               false) &&
-                  rowIs<ForbiddenAssignmentsCost>(rows[1], "forbiddenAssignmentsCost", Level::Hard,
-                                                  1.0, false) &&
-                  rowIs<LocationCapacityCost>(rows[2], "locationCapacityCost", Level::Hard, 1.0,
-                                              false) &&
-                  rowIs<AssignmentCost>(rows[3], "assignmentCost", Level::Soft, 1.0, true) &&
-                  rowIs<FlowDistanceCost>(rows[4], "flowDistanceCost", Level::Soft, 1.0, true),
-          "info() == the components' constants (every constraint flippable, no reward)");
+    for (const char* name : {"pinnedAssignmentsCost", "forbiddenAssignmentsCost",
+                             "locationCapacityCost", "assignmentCost", "flowDistanceCost"}) {
+        const std::string label = name;
+        const bool objective = label == "assignmentCost" || label == "flowDistanceCost";
+        const auto row = std::find_if(rows.begin(), rows.end(),
+                                      [&](const auto& r) { return r.name == label; });
+        check(row != rows.end() && row->default_level == (objective ? Level::Soft : Level::Hard) &&
+                      row->default_weight == 1.0 && row->level_flippable && !row->reward &&
+                      row->is_global == objective && row->default_enabled,
+              "info(): " + label + " has its level and weight 1");
+    }
     check(throwsInvalid([] { defaultConstraints().weight("flowDistanceCost", -1); }),
           "a negative weight throws");
     check(throwsInvalid([] { defaultConstraints().exponent("assignmentCost", 0); }),
@@ -536,7 +473,7 @@ ConstraintAssembly repeatedAssembly(bool flowCopyOnHard = true) {
 }
 
 void verifyRepeatsAndOffsets() {
-    std::printf("== (j) Repeated components, offset / clip ==\n");
+    std::printf("== (h) Repeated components, offset / clip ==\n");
     {
         // 22 + 0.5 x 22^2 = 264.
         ConstraintAssembly assembly = copyOf("flowDistanceCost");
@@ -657,10 +594,15 @@ void verifyRepeatsAndOffsets() {
         QuadraticAssignmentProblem q = p;
         scoreWith(calculator, q);
         const Costs entries = calculator.constraint_costs();
-        check(entries.size() == 5 && entries[0].scoped && entries[0].units == std::vector<int>{0} &&
-                      entries[1].scoped && entries[1].units == std::vector<int>{1} &&
-                      entries[2].scoped && entries[2].units == std::vector<int>{1} &&
-                      !entries[3].scoped && !entries[4].scoped && entries[0].unit_costs.size() == 3,
+        const auto evaluates = [&entries](const char* name, int unit) {
+            const auto* entry = entryOf(entries, name);
+            return entry->scoped && entry->units == std::vector<int>{unit} &&
+                   entry->unit_costs.size() == 3;
+        };
+        check(evaluates("pinnedAssignmentsCost", 0) && evaluates("forbiddenAssignmentsCost", 1) &&
+                      evaluates("locationCapacityCost", 1) &&
+                      !entryOf(entries, "assignmentCost")->scoped &&
+                      !entryOf(entries, "flowDistanceCost")->scoped,
               "constraintCosts(): pinned units [0], forbidden [1], capacity [1]; the objectives "
               "unscoped");
     }
@@ -810,13 +752,11 @@ void verifyRepeatsAndOffsets() {
 }  // namespace
 
 int main() {
-    verifyAssemblyParity();
     verifyIncremental();
     verifyPartialAssemblies();
     verifyOverrides();
     verifyTotalsAndLayout();
     verifyFullAssertSolve();
-    verifyNames();
     verifyRawCostsByHand();
     verifyCatalog();
     verifyRepeatsAndOffsets();

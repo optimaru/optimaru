@@ -1,5 +1,5 @@
-#ifndef ST_MOVE_CUSTOM_SMART_CLASS_SWAP_HPP
-#define ST_MOVE_CUSTOM_SMART_CLASS_SWAP_HPP
+#ifndef ST_MOVE_CUSTOM_SMART_CLASS_SWAP_MOVE_HPP
+#define ST_MOVE_CUSTOM_SMART_CLASS_SWAP_MOVE_HPP
 
 #include <algorithm>
 #include <cstdint>
@@ -22,6 +22,19 @@ namespace st::canon {
 // k.
 class SmartClassSwapMove final : public optimaru::BatchMove<Timetable> {
 public:
+    static constexpr const char* kSetting = "smart_class_swap";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "the best of k swaps of a lesson with others of its class. While a hard "
+            "constraint is violated, one plain move of a violating lesson instead.";
+
+    template <typename Context>
+    static std::unique_ptr<SmartClassSwapMove> from(const Context& context) {
+        return std::make_unique<SmartClassSwapMove>(
+                context.lessonsOfClass, context.classOf, context.allowedSlots,
+                context.config.smart_class_swap_candidates, context.calculator);
+    }
+
     SmartClassSwapMove(std::vector<std::vector<int>> lessonsOfClass, std::vector<int> classOf,
                        std::shared_ptr<std::vector<std::vector<int>>> allowedSlots,
                        int candidateCount, const DecomposedCalculator& calculator)
@@ -86,4 +99,4 @@ private:
 
 }  // namespace st::canon
 
-#endif  // ST_MOVE_CUSTOM_SMART_CLASS_SWAP_HPP
+#endif  // ST_MOVE_CUSTOM_SMART_CLASS_SWAP_MOVE_HPP

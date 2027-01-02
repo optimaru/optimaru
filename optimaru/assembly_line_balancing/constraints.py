@@ -34,82 +34,15 @@ from .._constraint import Constraint, Level, adopt_spec_classes, select
 from .._constraint import Disruption as Disruption
 from .._scoring import Score, score_costs
 
-# In definition order, the order of the reference docs.
-# isort: off
-from ._constraints.station_capacity_cost import StationCapacityCost
-from ._constraints.task_precedence_cost import TaskPrecedenceCost
-from ._constraints.max_stations_cost import MaxStationsCost
-from ._constraints.task_station_bounds_cost import TaskStationBoundsCost
-from ._constraints.fixed_task_stations_cost import FixedTaskStationsCost
-from ._constraints.forbidden_task_stations_cost import ForbiddenTaskStationsCost
-from ._constraints.same_station_groups_cost import SameStationGroupsCost
-from ._constraints.different_station_pairs_cost import DifferentStationPairsCost
-from ._constraints.used_stations_cost import UsedStationsCost
-from ._constraints.workload_imbalance_cost import WorkloadImbalanceCost
-from ._constraints.disruption_cost import DisruptionCost
-# isort: on
+# Every spec class and its ready-made instance (``station_capacity_cost`` is ``StationCapacityCost()``), one per file of
+# _constraints/. scripts/catalog.py writes the list.
+from . import _catalog
+from ._catalog import *  # noqa: F403
 
 adopt_spec_classes(globals())
 
-__all__ = [
-    "Constraint",
-    "DifferentStationPairsCost",
-    "DisruptionCost",
-    "FixedTaskStationsCost",
-    "ForbiddenTaskStationsCost",
-    "Level",
-    "MaxStationsCost",
-    "SameStationGroupsCost",
-    "Score",
-    "StationCapacityCost",
-    "TaskPrecedenceCost",
-    "TaskStationBoundsCost",
-    "UsedStationsCost",
-    "WorkloadImbalanceCost",
-    "different_station_pairs_cost",
-    "disruption_cost",
-    "fixed_task_stations_cost",
-    "forbidden_task_stations_cost",
-    "get_constraints",
-    "max_stations_cost",
-    "same_station_groups_cost",
-    "score",
-    "station_capacity_cost",
-    "task_precedence_cost",
-    "task_station_bounds_cost",
-    "used_stations_cost",
-    "workload_imbalance_cost",
-]
-
-
-#: Ready-made default instances (``station_capacity_cost`` is ``StationCapacityCost()``).
-station_capacity_cost = StationCapacityCost()
-task_precedence_cost = TaskPrecedenceCost()
-max_stations_cost = MaxStationsCost()
-task_station_bounds_cost = TaskStationBoundsCost()
-fixed_task_stations_cost = FixedTaskStationsCost()
-forbidden_task_stations_cost = ForbiddenTaskStationsCost()
-same_station_groups_cost = SameStationGroupsCost()
-different_station_pairs_cost = DifferentStationPairsCost()
-used_stations_cost = UsedStationsCost()
-workload_imbalance_cost = WorkloadImbalanceCost()
-
-#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
-disruption_cost = DisruptionCost()
-
-# The default set, in list_constraints() order.
-_DEFAULTS = (
-    station_capacity_cost,
-    task_precedence_cost,
-    max_stations_cost,
-    task_station_bounds_cost,
-    fixed_task_stations_cost,
-    forbidden_task_stations_cost,
-    same_station_groups_cost,
-    different_station_pairs_cost,
-    used_stations_cost,
-    workload_imbalance_cost,
-)
+__all__ = ["Constraint", "Level", "Score", "get_constraints", "score"]
+__all__ += _catalog.__all__
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
@@ -124,7 +57,7 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
         ]
         get_constraints(picks)
     """
-    return select(constraints, _DEFAULTS)
+    return select(constraints, _catalog.DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:

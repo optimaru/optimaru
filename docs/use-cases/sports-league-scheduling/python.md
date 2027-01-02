@@ -21,7 +21,7 @@ print(sum(sl.constraint_costs(schedule)["away_to_away_hop_cost"]["costs"]))  # r
 | Function | What it gives |
 |---|---|
 | `calculate_score(schedule, constraints=None)` | the score of a `LeagueSchedule`, without solving |
-| `constraint_costs(schedule, constraints=None)` | the raw cost of every constraint, before weight and level: one per round for the first three, one total for the others |
+| `constraint_costs(schedule, constraints=None)` | the raw cost of every constraint, before weight and level: one per round, or one total for a constraint that compares matches |
 | `constraint_info()`, `list_constraints()` | the constraints with their default levels and weights; their names |
 | `disruption(solved, reference)` | how far a solved model moved from an earlier one |
 
@@ -31,7 +31,7 @@ print(sum(sl.constraint_costs(schedule)["away_to_away_hop_cost"]["costs"]))  # r
 from optimaru.sports_league_scheduling.constraints import AwayToAwayHopCost, WorkdayClassicMatchesCost, get_constraints, score
 
 sl.constraint_info()
-# [ConstraintInfo(name='start_to_away_hop_cost', default_level='soft', default_weight=1.0,
+# [ConstraintInfo(name='away_to_end_hop_cost', default_level='soft', default_weight=1.0,
 #                 level_flippable=True, reward=False, default_enabled=True), ...]
 sl.solve(schedule, time_limit_seconds=1.0, constraints=[
     WorkdayClassicMatchesCost(weight=10_000) if spec.name == "workday_classic_matches_cost" else spec

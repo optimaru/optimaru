@@ -12,6 +12,13 @@ namespace es {
 struct WeeklyMinutesGapCost final : EsGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr bool kInDefaults = false;
+
+    template <typename Params>
+    static std::unique_ptr<WeeklyMinutesGapCost> from(const Params& params) {
+        return std::make_unique<WeeklyMinutesGapCost>(kDefaultWeight,
+                                                      params.get("tolerance_minutes", 120));
+    }
 
     explicit WeeklyMinutesGapCost(double weight = kDefaultWeight, int toleranceMinutes = 120)
         : EsGlobalConstraint("weeklyMinutesGapCost", weight, kDefaultLevel),

@@ -7,13 +7,12 @@ namespace fab {
 
 // Tardiness weighted by the lot's priority. Per lot with its last step assigned: priority * max(0,
 // last end - due time). The sum is the schedule's total_weighted_tardiness.
-struct WeightedTardinessCost final : ScheduleViewConstraint {
+struct WeightedTardinessCost final : ScheduleViewConstraint<WeightedTardinessCost, Per::Lot> {
     static constexpr double kDefaultWeight = 10.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
-    static constexpr Term kTerm = Term::WeightedTardinessCost;
 
     explicit WeightedTardinessCost(double weight = kDefaultWeight)
-        : ScheduleViewConstraint("weightedTardinessCost", weight, kDefaultLevel, kTerm) {}
+        : ScheduleViewConstraint("weightedTardinessCost", weight, kDefaultLevel) {}
 
     static std::int64_t lotCost(const SemiconductorSchedule& schedule, int lot,
                                 const ScorePlacement* const* route,

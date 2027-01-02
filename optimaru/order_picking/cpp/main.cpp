@@ -4,10 +4,9 @@
 #include <cstdlib>
 #include <vector>
 
-#include "op/score/constraint/order_split_by_trolley_cost.hpp"
+#include "op/constraints.hpp"
 #include "op/model/demo_data.hpp"
 #include "op/model/domain.hpp"
-#include "op/score/calculation/score_calculator.hpp"
 #include "op/solver.hpp"
 
 using namespace op;
@@ -31,17 +30,14 @@ int main() {
     };
     Solver(config).solve(solution);
 
-    const ConstraintTotals totals = ScoreCalculator::calculateTotals(solution);
     std::printf("\nFinal score: %s\n", solution.score.str().c_str());
-    std::printf("  bucket shortage (hard):    %lld\n",
-                static_cast<long long>(totals.trolleyCapacityCost));
-    std::printf("  travel distance:           %lld m\n",
-                static_cast<long long>(totals.distanceFromPreviousPickTaskCost +
-                                       totals.distanceFromLastPickTaskToPathOriginCost));
-    // The totals include the default weight.
-    std::printf("  order splits (x1000):      %lld\n\n",
-                static_cast<long long>(totals.orderSplitByTrolleyCost /
-                                       kSoftWeight<OrderSplitByTrolleyCost>));
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(solution);
+    for (const optimaru::ConstraintTotal& total : calculator.constraint_totals())
+        std::printf("  %-45s %.0f %s\n", total.name.c_str(), total.cost,
+                    total.is_hard ? "hard" : "soft");
+    std::printf("\n");
 
     for (const Trolley& trolley : solution.trolleys) {
         std::printf("Trolley %s  (distance %3lld m, %d picks): ", trolley.id.c_str(),

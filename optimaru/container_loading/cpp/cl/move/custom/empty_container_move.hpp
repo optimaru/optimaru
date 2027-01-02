@@ -1,10 +1,11 @@
-#ifndef CL_MOVE_CUSTOM_EMPTY_CONTAINER_HPP
-#define CL_MOVE_CUSTOM_EMPTY_CONTAINER_HPP
+#ifndef CL_MOVE_CUSTOM_EMPTY_CONTAINER_MOVE_HPP
+#define CL_MOVE_CUSTOM_EMPTY_CONTAINER_MOVE_HPP
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <random>
 #include <vector>
 
@@ -27,6 +28,21 @@ namespace cl {
 // next try. When nothing moves, one random item is relocated.
 class EmptyContainerMove final : public optimaru::MoveOperator<ContainerLoadingProblem> {
 public:
+    static constexpr const char* kSetting = "empty_container";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "move all items of one of the least filled containers into the others in a single "
+            "step. An item moves only where it and everything already there keep a place, "
+            "within the weight limit and without a new stacking or unloading violation.";
+
+    // Null with one container: nowhere to move a load to.
+    template <typename Context>
+    static std::unique_ptr<EmptyContainerMove> from(const Context& context) {
+        if (context.problem.containers.size() < 2) return nullptr;
+        return std::make_unique<EmptyContainerMove>(context.problem,
+                                                    context.config.empty_container_candidates);
+    }
+
     EmptyContainerMove(const ContainerLoadingProblem& problem, int candidates)
         : candidates_(std::max(1, candidates)) {
         cache_.reset(problem);
@@ -187,4 +203,4 @@ private:
 
 }  // namespace cl
 
-#endif  // CL_MOVE_CUSTOM_EMPTY_CONTAINER_HPP
+#endif  // CL_MOVE_CUSTOM_EMPTY_CONTAINER_MOVE_HPP

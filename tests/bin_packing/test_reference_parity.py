@@ -23,6 +23,7 @@ from optimaru.bin_packing.constraints import (
 )
 from optimaru.bin_packing.models import BinPackingProblemModel as Model
 
+from .._reference import check_reference
 from . import reference_bin_packing as ref
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -93,11 +94,7 @@ REFERENCED = [spec() for spec in SPEC_OF.values()]
 
 @pytest.mark.parametrize("row", bp.constraint_info(), ids=lambda row: row.name)
 def test_a_constraint_has_a_reference(row):
-    """A maintainer writes the reference of a contributed constraint, at the latest before it is on by default."""
-    if row.name == "disruption_cost" or row.name in ref.ENGINE_NAME.values():
-        return
-    assert row.default_weight == 0, f"{row.name} is on by default and has no reference in reference_bin_packing.py"
-    pytest.skip(f"{row.name} has no reference in reference_bin_packing.py yet")
+    check_reference(row, ref.ENGINE_NAME.values())
 
 
 def _cpp_totals(data: dict) -> dict[str, float]:

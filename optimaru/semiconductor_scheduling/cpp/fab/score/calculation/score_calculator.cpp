@@ -18,29 +18,6 @@ namespace fab {
 
 namespace {
 
-// The default soft weights, read off the components.
-constexpr double kPreferenceWeight = MachinePreferenceCost::kDefaultWeight;
-constexpr double kMinBatchWeight = MinBatchSizeCost::kDefaultWeight;
-constexpr double kLoadWeight = MachineLoadImbalanceCost::kDefaultWeight;
-constexpr double kTardinessWeight = WeightedTardinessCost::kDefaultWeight;
-constexpr double kCycleWeight = CycleTimeCost::kDefaultWeight;
-constexpr double kMakespanWeight = MakespanCost::kDefaultWeight;
-static_assert(MachineEligibilityCost::kDefaultWeight == 1.0 &&
-                      LotRoutePrecedenceCost::kDefaultWeight == 1.0 &&
-                      MachineCapacityCost::kDefaultWeight == 1.0 &&
-                      BatchCapacityCost::kDefaultWeight == 1.0 &&
-                      BatchFamilyConflictCost::kDefaultWeight == 1.0 &&
-                      MissingSetupTimeCost::kDefaultWeight == 1.0 &&
-                      MachineUnavailabilityCost::kDefaultWeight == 1.0 &&
-                      MaxQueueTimeCost::kDefaultWeight == 1.0 &&
-                      MinQueueTimeCost::kDefaultWeight == 1.0 &&
-                      MissingTransportTimeCost::kDefaultWeight == 1.0 &&
-                      AuxiliaryResourceCapacityCost::kDefaultWeight == 1.0 &&
-                      AuxiliaryResourceUnavailabilityCost::kDefaultWeight == 1.0 &&
-                      PinnedAssignmentsCost::kDefaultWeight == 1.0 &&
-                      MaxCycleTimeCost::kDefaultWeight == 1.0,
-              "the full recompute assumes hard default weights of 1");
-
 [[noreturn]] void invalid(const std::string& message) { throw std::invalid_argument(message); }
 
 void checkWindows(const std::vector<TimeWindow>& windows, const std::string& owner) {
@@ -239,12 +216,13 @@ void ScoreCalculator::prepare(SemiconductorSchedule& schedule) {
 
 RawTotals rawCostsOf(const SemiconductorSchedule& schedule,
                      const std::vector<Assignment>& assignments, RawItems* items) {
-    auto list = [items](Term term) -> std::vector<std::int64_t>* {
-        return items == nullptr ? nullptr : &(*items)[termIndex(term)];
+    if (items != nullptr) items->assign(CatalogConstraints::kSize, {});
+    auto list = [items](std::size_t term) -> std::vector<std::int64_t>* {
+        return items == nullptr ? nullptr : &(*items)[term];
     };
-    RawTotals total{};
-    auto add = [&total](Term term, std::int64_t value) {
-        total[termIndex(term)] = checked::add(total[termIndex(term)], value);
+    RawTotals total(CatalogConstraints::kSize, 0);
+    auto add = [&total](std::size_t term, std::int64_t value) {
+        total[term] = checked::add(total[term], value);
     };
 
     const int n = schedule.rowCount();
@@ -278,97 +256,51 @@ RawTotals rawCostsOf(const SemiconductorSchedule& schedule,
 
     for (int row = 0; row < n; ++row) {
         const ScorePlacement* p = ofRow[static_cast<std::size_t>(row)];
-        add(Term::MachineEligibilityCost,
-            terms::emit(list(Term::MachineEligibilityCost),
-                        MachineEligibilityCost::rowCost(schedule, row, p)));
-        add(Term::MachinePreferenceCost,
-            terms::emit(list(Term::MachinePreferenceCost),
-                        MachinePreferenceCost::rowCost(schedule, row, p)));
-    }
-
-    std::vector<Time> completions;
-    for (int lot = 0; lot < static_cast<int>(schedule.lots.size()); ++lot) {
-        const Lot& l = schedule.lots[static_cast<std::size_t>(lot)];
-        const ScorePlacement* const* route = ofRow.data() + l.firstRow;
-        add(Term::LotRoutePrecedenceCost,
-            LotRoutePrecedenceCost::lotCost(schedule, lot, route,
-                                            list(Term::LotRoutePrecedenceCost)));
-        add(Term::MaxQueueTimeCost,
-            MaxQueueTimeCost::lotCost(schedule, lot, route, list(Term::MaxQueueTimeCost)));
-        add(Term::MinQueueTimeCost,
-            MinQueueTimeCost::lotCost(schedule, lot, route, list(Term::MinQueueTimeCost)));
-        add(Term::MissingTransportTimeCost,
-            MissingTransportTimeCost::lotCost(schedule, lot, route,
-                                              list(Term::MissingTransportTimeCost)));
-        add(Term::WeightedTardinessCost,
-            WeightedTardinessCost::lotCost(schedule, lot, route,
-                                           list(Term::WeightedTardinessCost)));
-        add(Term::CycleTimeCost,
-            CycleTimeCost::lotCost(schedule, lot, route, list(Term::CycleTimeCost)));
-        if (const ScorePlacement* last = route[l.operations.size() - 1])
-            completions.push_back(last->end);
+        forEachPer<Per::Operation>([&](auto tag, std::size_t term) {
+            add(term, terms::emit(list(term), decltype(tag)::type::rowCost(schedule, row, p)));
+        });
     }
     for (int lot = 0; lot < static_cast<int>(schedule.lots.size()); ++lot) {
         const ScorePlacement* const* route =
                 ofRow.data() + schedule.lots[static_cast<std::size_t>(lot)].firstRow;
-        add(Term::MaxCycleTimeCost,
-            MaxCycleTimeCost::lotCost(schedule, lot, route, list(Term::MaxCycleTimeCost)));
-    }
-
-    for (int resource = 0; resource < static_cast<int>(schedule.auxiliaryResources.size());
-         ++resource) {
-        add(Term::AuxiliaryResourceCapacityCost,
-            AuxiliaryResourceCapacityCost::resourceCost(
-                    schedule, resource, byResource[static_cast<std::size_t>(resource)],
-                    list(Term::AuxiliaryResourceCapacityCost)));
+        forEachPer<Per::Lot>([&](auto tag, std::size_t term) {
+            add(term, decltype(tag)::type::lotCost(schedule, lot, route, list(term)));
+        });
     }
     for (int resource = 0; resource < static_cast<int>(schedule.auxiliaryResources.size());
          ++resource) {
-        add(Term::AuxiliaryResourceUnavailabilityCost,
-            AuxiliaryResourceUnavailabilityCost::resourceCost(
-                    schedule, resource, byResource[static_cast<std::size_t>(resource)],
-                    list(Term::AuxiliaryResourceUnavailabilityCost)));
+        const PlacementList& users = byResource[static_cast<std::size_t>(resource)];
+        forEachPer<Per::Resource>([&](auto tag, std::size_t term) {
+            add(term, decltype(tag)::type::resourceCost(schedule, resource, users, list(term)));
+        });
     }
     for (int pin = 0; pin < static_cast<int>(schedule.pinnedAssignments.size()); ++pin) {
         const Assignment& expected = schedule.pinnedAssignments[static_cast<std::size_t>(pin)];
         const ScorePlacement* actual =
                 ofRow[static_cast<std::size_t>(schedule.rowOf(expected.lot, expected.operation))];
-        add(Term::PinnedAssignmentsCost,
-            terms::emit(list(Term::PinnedAssignmentsCost),
-                        PinnedAssignmentsCost::pinCost(schedule, pin, actual)));
+        forEachPer<Per::Pin>([&](auto tag, std::size_t term) {
+            add(term, terms::emit(list(term), decltype(tag)::type::pinCost(schedule, pin, actual)));
+        });
     }
 
-    std::vector<std::int64_t> load(schedule.machines.size(), 0);
+    std::vector<std::vector<std::int64_t>> loadsOfGroup(schedule.groupNames.size());
     for (int machine = 0; machine < static_cast<int>(schedule.machines.size()); ++machine) {
         PlacementList& rows = byMachine[static_cast<std::size_t>(machine)];
         terms::sortMachineRows(schedule, rows);
-        add(Term::MachineCapacityCost,
-            MachineCapacityCost::machineCost(schedule, machine, rows,
-                                             list(Term::MachineCapacityCost)));
-        add(Term::BatchCapacityCost,
-            BatchCapacityCost::machineCost(schedule, machine, rows, list(Term::BatchCapacityCost)));
-        add(Term::BatchFamilyConflictCost,
-            BatchFamilyConflictCost::machineCost(schedule, machine, rows,
-                                                 list(Term::BatchFamilyConflictCost)));
-        add(Term::MinBatchSizeCost,
-            MinBatchSizeCost::machineCost(schedule, machine, rows, list(Term::MinBatchSizeCost)));
-        add(Term::MachineUnavailabilityCost,
-            MachineUnavailabilityCost::machineCost(schedule, machine, rows,
-                                                   list(Term::MachineUnavailabilityCost)));
-        add(Term::MissingSetupTimeCost,
-            MissingSetupTimeCost::machineCost(schedule, machine, rows,
-                                              list(Term::MissingSetupTimeCost)));
-        load[static_cast<std::size_t>(machine)] = MachineLoadImbalanceCost::machineLoad(rows);
+        forEachPer<Per::Machine>([&](auto tag, std::size_t term) {
+            add(term, decltype(tag)::type::machineCost(schedule, machine, rows, list(term)));
+        });
+        const int group = schedule.machines[static_cast<std::size_t>(machine)].groupIndex;
+        loadsOfGroup[static_cast<std::size_t>(group)].push_back(terms::loadOf(rows));
     }
-    for (int group = 0; group < static_cast<int>(schedule.groupNames.size()); ++group) {
-        std::vector<std::int64_t> loads;
-        for (std::size_t m = 0; m < schedule.machines.size(); ++m) {
-            if (schedule.machines[m].groupIndex == group) loads.push_back(load[m]);
-        }
-        add(Term::MachineLoadImbalanceCost,
-            MachineLoadImbalanceCost::groupCost(loads, list(Term::MachineLoadImbalanceCost)));
+    for (const std::vector<std::int64_t>& loads : loadsOfGroup) {
+        forEachPer<Per::MachineGroup>([&](auto tag, std::size_t term) {
+            add(term, decltype(tag)::type::groupCost(loads, list(term)));
+        });
     }
-    add(Term::MakespanCost, MakespanCost::scheduleCost(completions, list(Term::MakespanCost)));
+    forEachPer<Per::Schedule>([&](auto tag, std::size_t term) {
+        add(term, decltype(tag)::type::scheduleCost(schedule, ofRow.data(), list(term)));
+    });
     return total;
 }
 
@@ -376,50 +308,26 @@ RawTotals ScoreCalculator::rawCosts(const SemiconductorSchedule& schedule, RawIt
     return rawCostsOf(schedule, schedule.assignments, items);
 }
 
-RawTotals ScoreCalculator::searchStateRawCosts(const SemiconductorSchedule& schedule) {
-    if (schedule.seedComplete && schedule.seedValues.size() == schedule.rows.size()) {
-        bool seed = true;
-        for (std::size_t r = 0; r < schedule.rows.size() && seed; ++r)
-            seed = schedule.rows[r].value == schedule.seedValues[r];
-        if (seed) return rawCostsOf(schedule, schedule.seedAssignments);
-    }
-    return rawCostsOf(schedule, decodeValues(schedule));
+Score ScoreCalculator::defaultScore(SemiconductorSchedule& schedule) {
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(schedule);
+    return calculator.score();
 }
 
-Score ScoreCalculator::scoreOf(const RawTotals& raw) {
-    std::int64_t hard = 0;
-    for (int t = 0; t < kHardTermCount; ++t)
-        hard = checked::add(hard, raw[static_cast<std::size_t>(t)]);
-    // In double and in list order, as the assembly sums its globals: the same score bit for bit,
-    // and no int64 product to overflow.
-    double soft = 0.0;
-    for (const auto& [weight, term] : {std::pair{kPreferenceWeight, Term::MachinePreferenceCost},
-                                       std::pair{kMinBatchWeight, Term::MinBatchSizeCost},
-                                       std::pair{kLoadWeight, Term::MachineLoadImbalanceCost},
-                                       std::pair{kTardinessWeight, Term::WeightedTardinessCost},
-                                       std::pair{kCycleWeight, Term::CycleTimeCost},
-                                       std::pair{kMakespanWeight, Term::MakespanCost}})
-        soft += weight * static_cast<double>(raw[termIndex(term)]);
-    return {-hard, soft == 0.0 ? 0.0 : -soft};
-}
-
-void ScoreCalculator::storeTotals(SemiconductorSchedule& schedule, const RawTotals& raw) {
-    schedule.makespan = raw[termIndex(Term::MakespanCost)];
-    schedule.totalWeightedTardiness = raw[termIndex(Term::WeightedTardinessCost)];
-    schedule.totalCycleTime = raw[termIndex(Term::CycleTimeCost)];
+void ScoreCalculator::storeTotals(SemiconductorSchedule& schedule) {
+    const RawTotals raw = rawCosts(schedule);
+    schedule.makespan = raw[termOf<MakespanCost>()];
+    schedule.totalWeightedTardiness = raw[termOf<WeightedTardinessCost>()];
+    schedule.totalCycleTime = raw[termOf<CycleTimeCost>()];
 }
 
 Score ScoreCalculator::score(SemiconductorSchedule& schedule) {
     prepare(schedule);
-    const RawTotals raw = rawCosts(schedule);
-    schedule.score = scoreOf(raw);
+    schedule.score = defaultScore(schedule);
     schedule.scored = true;
-    storeTotals(schedule, raw);
+    storeTotals(schedule);
     return schedule.score;
-}
-
-Score ScoreCalculator::searchStateScore(const SemiconductorSchedule& schedule) {
-    return scoreOf(searchStateRawCosts(schedule));
 }
 
 }  // namespace fab

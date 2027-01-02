@@ -12,6 +12,15 @@ namespace es {
 struct WorkerLocationCountCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr bool kInDefaults = false;
+
+    template <typename Params>
+    static std::unique_ptr<WorkerLocationCountCost> from(const Params& params) {
+        return std::make_unique<WorkerLocationCountCost>(
+                kDefaultWeight, params.get("location", std::string()),
+                params.get("worker_skill", std::string()), params.get("min_count", 0),
+                params.get("max_count", -1));
+    }
 
     explicit WorkerLocationCountCost(double weight = kDefaultWeight, std::string location = {},
                                      std::string workerSkill = {}, int minCount = 0,

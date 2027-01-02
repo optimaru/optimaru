@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "es/model/domain.hpp"
-#include "es/move/custom/window_swap.hpp"
+#include "es/move/custom/penalized_employees.hpp"
 #include "optimaru/move/custom/operators.hpp"
 #include "optimaru/utils/random.hpp"
 
@@ -27,6 +27,19 @@ inline void addSmartChangeCandidate(std::vector<int>& candidates, int employee, 
 
 class SmartChangeMove final : public optimaru::MoveOperator<EmployeeSchedule> {
 public:
+    static constexpr const char* kSetting = "smart_change";
+    static constexpr bool kDefaultOn = false;
+    static constexpr const char* kDescription =
+            "Try several employees for one shift and propose the best. Needs custom_moves.guided.";
+
+    template <typename Context>
+    static std::unique_ptr<SmartChangeMove> from(const Context& context) {
+        if (!context.config.guided_moves) return nullptr;
+        return std::make_unique<SmartChangeMove>(*context.eligible,
+                                                 context.config.smart_change_candidate_count,
+                                                 context.penalized, context.shiftsOf);
+    }
+
     SmartChangeMove(std::vector<std::vector<int>> eligible, int candidateCount,
                     PenalizedGetter penalized, ShiftsOfGetter shiftsOf)
         : eligible_(std::move(eligible)),

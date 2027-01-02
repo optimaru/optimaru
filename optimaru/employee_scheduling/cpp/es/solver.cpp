@@ -16,9 +16,7 @@
 #include "es/construct/construction.hpp"
 #include "es/score/calculation/score_calculator.hpp"
 #include "es/move/custom/eligible_employees.hpp"
-#include "es/move/custom/window_swap.hpp"
-#include "es/move/custom/smart_change_move.hpp"
-#include "es/move/custom/unassign_move.hpp"
+#include "es/move/custom/penalized_employees.hpp"
 #include "es/move/strategies/ruin_recreate/ruin/employee_hot_ruin_operator.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver.hpp"
@@ -335,30 +333,16 @@ void greedyHardRepair(const Solver::Config& config, EmployeeSchedule& schedule,
     }
 }
 
-// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
-// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
-// behind a switch of the Config.
+// The moves of the catalog (move/custom/*_move.hpp) and the ruin of this use case.
 void registerMoves(optimaru::Solver<EmployeeSchedule>& engine, const Solver::Config& config,
                    const EmployeeSchedule& schedule,
                    const std::shared_ptr<const std::vector<std::vector<int>>>& eligible,
-                   const PenalizedGetter& penalizedRef, const ShiftsOfGetter& shiftsOfRef) {
-    if (config.guided_moves && config.smart_change_moves) {
-        engine.add_move_operator(std::make_unique<SmartChangeMove>(
-                *eligible, config.smart_change_candidate_count, penalizedRef, shiftsOfRef));
-    }
-    if (config.guided_moves && config.employee_window_moves) {
-        engine.add_move_operator(std::make_unique<EmployeeWindowSwapMove>(
-                schedule, config.employee_window_max_days, config.employee_window_partners,
-                config.employee_window_eligible_partners ? eligible : nullptr, penalizedRef,
-                shiftsOfRef));
-    }
+                   const PenalizedGetter& penalized, const ShiftsOfGetter& shiftsOf) {
+    optimaru::add_own_moves(engine, config,
+                            MoveContext{config, schedule, eligible, penalized, shiftsOf});
     if (config.guided_moves && config.employee_ruin_moves) {
         engine.add_ruin_operator(std::make_unique<EmployeeHotRuinOperator>(
-                config.employee_window_max_days, penalizedRef, shiftsOfRef));
-    }
-    if (config.employee_unassign_moves) {
-        engine.add_move_operator(
-                std::make_unique<UnassignMove>(schedule, penalizedRef, shiftsOfRef));
+                config.employee_window_max_days, penalized, shiftsOf));
     }
 }
 

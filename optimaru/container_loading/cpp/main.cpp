@@ -3,9 +3,9 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "cl/constraints.hpp"
 #include "cl/model/demo_data.hpp"
 #include "cl/model/domain.hpp"
-#include "cl/score/calculation/score_calculator.hpp"
 #include "cl/solver.hpp"
 
 using namespace cl;
@@ -28,17 +28,14 @@ int main() {
     };
     Solver(config).solve(problem);
 
-    const ConstraintTotals totals = ScoreCalculator::calculateTotals(problem);
     std::printf("\nFinal score: %s\n", problem.score.str().c_str());
-    std::printf("  unplaced items (hard):       %lld\n",
-                static_cast<long long>(totals.unplacedItemCost));
-    std::printf("  weight above limits (hard):  %lld g\n",
-                static_cast<long long>(totals.containerWeightCost));
-    std::printf("  stacking overload (hard):    %lld g\n",
-                static_cast<long long>(totals.stackingLoadCost));
-    std::printf("  containers in use:           %d\n", problem.containersUsed());
-    std::printf("  groups split:                %lld\n\n",
-                static_cast<long long>(totals.groupSplitCost));
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(problem);
+    for (const optimaru::ConstraintTotal& total : calculator.constraint_totals())
+        std::printf("  %-22s %g %s\n", total.name.c_str(), total.cost,
+                    total.is_hard ? "hard" : "soft");
+    std::printf("  containers in use: %d\n\n", problem.containersUsed());
 
     for (const Container& container : problem.containers) {
         if (container.placedItems.empty()) continue;

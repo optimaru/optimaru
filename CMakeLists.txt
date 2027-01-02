@@ -17,11 +17,12 @@ target_compile_features(optimaru INTERFACE cxx_std_17)
 target_link_libraries(optimaru INTERFACE Threads::Threads)
 
 # Writes the lists of constraints and moves of a use case (scripts/catalog.py) and puts them on
-# the include path of `target`. Adding or removing a file configures again.
+# the include path of `target`. A third argument names the use case's cpp/ folder when it is not
+# the current one. Adding or removing a file configures again.
 function(optimaru_catalog target namespace)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
-    set(cpp ${CMAKE_CURRENT_SOURCE_DIR})
-    file(GLOB files CONFIGURE_DEPENDS
+    set(cpp ${CMAKE_CURRENT_SOURCE_DIR}/${ARGN})
+    file(GLOB_RECURSE files CONFIGURE_DEPENDS
         ${cpp}/${namespace}/score/constraint/*.hpp ${cpp}/${namespace}/move/custom/*.hpp)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
         ${optimaru_SOURCE_DIR}/scripts/catalog.py)
@@ -69,6 +70,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         # A build's own run settings, with a pretend build's header on the include path.
         target_include_directories(run_extension_test PRIVATE tests/engine/run_extension
                                    optimaru/food_packaging/cpp)
+        optimaru_catalog(run_extension_test fp optimaru/food_packaging/cpp)
 
         # Libraries that move_library_test loads. The third is the first with the id of other
         # headers. OPTIMARU_CHECK_WRITES checks their writes, as in a build by optimaru.moves, and

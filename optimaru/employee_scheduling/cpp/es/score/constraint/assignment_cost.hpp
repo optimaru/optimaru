@@ -11,8 +11,16 @@ namespace es {
 struct AssignmentCost final : EsUnitConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr bool kInDefaults = false;
 
     using CostMatrix = std::map<std::string, std::map<std::string, double>>;
+    template <typename Params>
+    static std::unique_ptr<AssignmentCost> from(const Params& params) {
+        return std::make_unique<AssignmentCost>(kDefaultWeight, params.get("cost_per_hour", 0.0),
+                                                params.get("cost_per_shift", 0.0),
+                                                params.get("shift_costs", CostMatrix{}));
+    }
+
     explicit AssignmentCost(double weight = kDefaultWeight, double costPerHour = 0.0,
                             double costPerShift = 0.0, CostMatrix matrix = {})
         : EsUnitConstraint("assignmentCost", weight, kDefaultLevel),

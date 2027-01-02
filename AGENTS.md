@@ -42,13 +42,15 @@
 - A use case is a subpackage `optimaru/<use case>/`. Its `cpp/` holds only `CMakeLists.txt`, `bindings.cpp`, `main.cpp` (the demo) and `<ns>/`, named after its C++ namespace, with each header beside its `.cpp`.
 - Inside `<ns>/` files go by role, under the engine's folder names. Nothing sits loose in `score/` or `move/`:
   - `solver.hpp`, `solver.cpp`, `constraints.hpp` at the top; `model/` for the domain, demo data and travel times
-  - `score/calculation/` for the monolithic calculators; `score/constraint/` for the components
+  - `score/calculation/` for the checks, lookups and the full recompute; `score/constraint/` for the components
   - `move/custom/` for its moves (`add_move_operator`); `move/strategies/ruin_recreate/ruin/` for its ruins (`add_ruin_operator`)
   - `construct/` and `accept/` where it has its own
 - One class per file for constraints and moves:
-  - Python: each spec class is a module of `_constraints/` named in snake_case, helpers in `_constraints/_common.py`. `constraints.py` stays the public module: it imports the classes, holds the instances, `_DEFAULTS`, `__all__`, `get_constraints()` and `score()`, and calls `adopt_spec_classes(globals())`.
-  - A use case with a `_catalog.py` (bin packing) keeps no list by hand. `scripts/catalog.py` writes `_catalog.py` and the moves of `_core.pyi`, which are committed, and the C++ lists `<ns>/catalog/*.hpp`, which every build writes. Files are named after their class, and the order is that of the file names. Do not add a list of constraints or moves to its code, tests or docs, apart from the tables of its guide.
-  - C++: one component, move or ruin per header; constraint bases in `score/constraint/common.hpp`. Exceptions: `pdp/move/custom/request_moves.cpp` keeps its three moves (they share a workspace on the hottest path), and a use case's only move may stay in `solver.cpp` while it shares helpers with it (alb).
+  - Python: each spec class is a module of `_constraints/` named in snake_case, helpers in `_constraints/_common.py`. `constraints.py` stays the public module: it takes the classes and their instances from `_catalog.py`, holds `get_constraints()` and `score()`, and calls `adopt_spec_classes(globals())`.
+  - Nobody keeps a list of constraints or moves by hand. `scripts/catalog.py` writes `_catalog.py` and the moves of `_core.pyi`, which are committed, and the C++ lists `<ns>/catalog/*.hpp`, which every build writes. It takes `*_cost.hpp` and `*_cost.py` as constraints and `*_move.hpp` as moves, each named after its class; other files there are helpers. The order is that of the file names. Do not add such a list to code, tests or docs, apart from the tables of a guide.
+  - A new constraint at weight 0, or a move that is off, must pass all tests without a change to an existing one.
+  - An independent scorer checks the default score on random plans: `tests/<use case>/reference_*.py`, or `tests/<use case>/cpp/<ns>_reference.hpp` where there is none in Python. It never calls a component. A constraint that becomes on by default goes there too.
+  - C++: one component, move or ruin per header; constraint bases in `score/constraint/common.hpp`. Exception: `pdp/move/custom/request_moves.cpp` keeps its three moves (they share a workspace on the hottest path).
 - A header that moves leaves no forwarding header. The same PR updates every include and lists old → new in `CHANGELOG.md` and `docs/moved-headers.md`.
 - `setup.py` builds every subpackage with a `_core.pyi` from `cpp/bindings.cpp` and every `.cpp` under `cpp/<ns>/`. A new source file needs only a line in the use case's `CMakeLists.txt`.
 - A C++ bench is `benchmarks/<slug>/cpp/<ns>_quality_bench.cpp`, built through `OPTIMARU_BENCHMARKS_DIR`. It generates no data: Python writes the token file it reads. JSON samples for tests go in `tests/<use case>/fixtures/`.
@@ -82,7 +84,7 @@
   - Before the solve, call nothing in Python that does more than answer (`effects.py`).
   - A change comes with a function in `tests/modeling/cost_functions/`, which `test_compiler.py` compiles and compares. CI's lowest and highest Python both count, because `sum` and the order of sets differ. The package does not import numpy.
   - Costs in C++ (`_cost_library.py`, `cost_library.hpp`) and the C signatures in `cost_function.hpp` are an interface: libraries built earlier are loaded with them.
-- **Enterprise constraints** (`EnterpriseConstraint` in `optimaru/_enterprise_constraint.py`) are declared like a use case's own specs (a class per file in `_constraints/`, a ready-made instance in `constraints.py` after the use case's own) and listed by `enterprise_constraints()`, but this engine never scores them: no C++ component, not in `get_constraints()` or `constraint_info()`, and a local pick raises `EnterpriseOnlyError`. Their name, parameters, level and descriptions are an interface the Enterprise edition solves.
+- **Enterprise constraints** (`EnterpriseConstraint` in `optimaru/_enterprise_constraint.py`) are declared like a use case's own specs (a class per file in `_constraints/`, a ready-made instance in `_catalog.py`) and listed by `enterprise_constraints()`, but this engine never scores them: no C++ component, not in `get_constraints()` or `constraint_info()`, and a local pick raises `EnterpriseOnlyError`. Their name, parameters, level and descriptions are an interface the Enterprise edition solves.
 
 ## The optimaru API
 
@@ -119,7 +121,7 @@
 - Constraint tables (Python name, C++ component, default level and weight, flippability, rewards) must equal `<package>.constraint_info()`.
 - Enterprise tables in the guides and the list in `docs/constraints.md` must equal `enterprise_constraints()`, and so must the counts in `docs/pypi.md` and `CHANGELOG.md` (`tests/test_enterprise_constraints.py`).
 - Counts, CLI flags and defaults in docs must equal the code. The one rounded count is that of all constraints ("more than 300"), so that a new constraint leaves `README.md` and `docs/pypi.md` alone. Update this file too when a change makes it wrong.
-- `extending.md` of a use case names the version its snippets were compiled and its figures measured on. A solver change does not oblige you to measure again, but a figure you change is measured, and the version moves with it. `tests/test_layout.py` checks the count in its first paragraph and the tests it names; the rest is yours to read. It says constraint, never rule.
+- `extending.md` of a use case names the version its snippets were compiled and its figures measured on. A solver change does not oblige you to measure again, but a figure you change is measured, and the version moves with it. `tests/test_layout.py` checks the tests it names; the rest is yours to read. It says constraint, never rule.
 - `docs/extending-step-by-step.md` copies code from `examples/extending/tutorial.cpp` and `docs/move-libraries.md` from `examples/moves/` (`tests/test_tutorial.py` checks). The step-by-step guide's figures are its program's `--measure` output on the version it names.
 - `docs/assets/how-it-solves-light.png` and `-dark.png` are captures of the optimaru.com flowchart: capture them again when its steps change.
 - `README.md` is for someone who sees optimaru for the first time: what it is, a first solve, links. Keep it under 160 lines; details go to a page in `docs/`, and nothing about building wheels or releasing goes in.

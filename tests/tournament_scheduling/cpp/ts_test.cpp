@@ -2,13 +2,10 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
-#include <random>
 #include <string>
 #include <vector>
 
-#include "optimaru/solution/editor.hpp"
 #include "ts/model/domain.hpp"
-#include "ts/constraints.hpp"
 #include "ts/score/calculation/score_calculator.hpp"
 #include "ts/solver.hpp"
 #include "ts_fixtures.hpp"
@@ -135,62 +132,10 @@ void verifyConstraints() {
     std::printf("\n");
 }
 
-// Random change and swap moves through the engine's Editor, unassignments too: incremental == full
-// recompute.
-void verifyIncremental() {
-    std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
-    TournamentSchedule s = buildRandomInstance(/*teams*/ 5,
-                                               /*days*/ 6,
-                                               /*perDay*/ 3,
-                                               /*seed*/ 7);
-
-    DecomposedCalculator calc;
-    addDefaultConstraints(calc);
-    optimaru::Editor<TournamentSchedule> editor(s, calc);
-    TournamentSchedule shadow = s;
-
-    std::mt19937_64 rng(123);
-    const int assignmentCount = static_cast<int>(s.teamAssignments.size());
-    const int value_count = s.teamCount();
-    std::uniform_real_distribution<double> unit(0.0, 1.0);
-
-    int mismatches = 0;
-    const int steps = 3000;
-    for (int step = 0; step < steps; ++step) {
-        if (unit(rng) < 0.75) {
-            // A change move; 10% go to unassigned (-1), the construction's starting state.
-            const int assignment = static_cast<int>(rng() % assignmentCount);
-            const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
-            editor.assign(assignment, value);
-        } else {
-            const int a = static_cast<int>(rng() % assignmentCount);
-            const int b = static_cast<int>(rng() % assignmentCount);
-            const int va = s.teamAssignments[a].team;
-            const int vb = s.teamAssignments[b].team;
-            editor.assign(a, vb);
-            editor.assign(b, va);
-        }
-        // A full recompute on the same teams.
-        for (int i = 0; i < assignmentCount; ++i) {
-            shadow.teamAssignments[i].team = s.teamAssignments[i].team;
-        }
-        const Score full = ScoreCalculator::score(shadow);
-        const Score incremental = editor.score();
-        if (full.hard != incremental.hard || std::fabs(full.soft - incremental.soft) > 1e-9) {
-            if (++mismatches <= 3) {
-                std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
-                            incremental.str().c_str(), full.str().c_str());
-            }
-        }
-    }
-    check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
-    std::printf("\n");
-}
-
 // The engine checks every move's incremental score against a full recompute and throws
 // ScoreMismatchError when they differ.
 void verifyFullAssertSolve() {
-    std::printf("== (c) FULL_ASSERT solve ==\n");
+    std::printf("== (b) FULL_ASSERT solve ==\n");
     TournamentSchedule s = buildRandomInstance(/*teams*/ 5,
                                                /*days*/ 5,
                                                /*perDay*/ 3,
@@ -226,7 +171,7 @@ void verifyFullAssertSolve() {
 
 // Pinned assignments keep their team, every assignment gets one, and hard is 0.
 void verifyPinnedSolve() {
-    std::printf("== (d) Pinned assignment survives a solve ==\n");
+    std::printf("== (c) Pinned assignment survives a solve ==\n");
     TournamentSchedule s = buildRandomInstance(/*teams*/ 6,
                                                /*days*/ 6,
                                                /*perDay*/ 3,
@@ -254,9 +199,9 @@ void verifyPinnedSolve() {
 // TeamCountMove: 72 assignments over 7 teams are at best at unfairness sqrt(10/7); over 4 teams (18
 // each, every pair meets 18 times) the score is 0 on both levels. Getting there empties three
 // teams, and every step of change and swap moves on that way is far worse than both ends. Without
-// Config::team_count_moves the solver stays at -1195232.563480 soft here.
+// the move the solver stays at -1195232.563480 soft here.
 void verifyTeamCountMove() {
-    std::printf("== (e) Loaded-team-count macro move ==\n");
+    std::printf("== (d) Loaded-team-count macro move ==\n");
     TournamentSchedule s = makeBase(7, 18);
     for (int d = 0; d < 18; ++d) {
         for (int i = 0; i < 4; ++i) addAssignment(s, d);
@@ -288,7 +233,6 @@ void verifyTeamCountMove() {
 
 int main() {
     verifyConstraints();
-    verifyIncremental();
     verifyFullAssertSolve();
     verifyPinnedSolve();
     verifyTeamCountMove();

@@ -168,11 +168,13 @@ class SolverConfig:
         """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
         share: float
-        """The share of the steps left by the built-in strategies that CloseStationMove and the small moves divide
-        equally (1 = all of them).
+        """The share of the steps left by the built-in strategies that the use case's own moves and the small moves
+        divide equally (1 = all of them).
         """
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
         close_station: bool
         """CloseStationMove: empty one used station in a single step."""
+        # End of scripts/catalog.py
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""

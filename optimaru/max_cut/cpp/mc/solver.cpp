@@ -64,14 +64,14 @@ bool searchable(const MaxCutProblem& problem) {
     return !problem.exactSize() || problem.movableCount() >= 2;
 }
 
-// One start on the default assembly. Leaves the engine's best score in problem.score, by which the
-// starts are compared.
-void searchOneStart(const Solver::Config& config, MaxCutProblem& problem, bool seeded) {
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+// One start on a constructed problem, on the default assembly or the caller's. Returns the engine's
+// best score.
+Score runEngine(const Solver::Config& config, MaxCutProblem& problem,
+                optimaru::Objective<MaxCutProblem>& calculator, bool seeded) {
     optimaru::Solver<MaxCutProblem> engine(buildEngineConfig(config, problem, seeded));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
-    problem.score = engine.solve(problem, calculator);
+    optimaru::add_own_moves(engine, config, MoveContext{config, problem});
+    return engine.solve(problem, calculator);
 }
 
 }  // namespace
@@ -84,10 +84,11 @@ void Solver::solve(MaxCutProblem& problem) {
         // tie. A start that throws stops the others and is rethrown here.
         optimaru::solve_parallel_starts(
                 config_, problem, [seeded](const Config& config, MaxCutProblem& candidate, int) {
-                    searchOneStart(config, candidate, seeded);
+                    DecomposedCalculator calculator;
+                    addDefaultConstraints(calculator);
+                    candidate.score = runEngine(config, candidate, calculator, seeded);
                 });
     }
-    // The final score: a full recompute on the best solution.
     ScoreCalculator::score(problem);
 }
 
@@ -95,11 +96,7 @@ void Solver::solve(MaxCutProblem& problem,
                    optimaru::DecomposedObjective<MaxCutProblem>& calculator) {
     optimaru::check_config(config_);
     const bool seeded = construct(problem);
-    if (searchable(problem)) {
-        optimaru::Solver<MaxCutProblem> engine(buildEngineConfig(config_, problem, seeded));
-        if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
-        engine.solve(problem, calculator);
-    }
+    if (searchable(problem)) runEngine(config_, problem, calculator, seeded);
     // Score the best solution with the caller's assembly. The calculator stays on it, so
     // constraint_totals() explains this score.
     calculator.rebuild(problem);

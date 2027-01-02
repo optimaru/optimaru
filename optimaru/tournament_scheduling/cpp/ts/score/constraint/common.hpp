@@ -14,38 +14,18 @@
 
 namespace ts {
 
-// Bases of the four constraints. A unit is a team and its members are the assignments it has; an
-// unassigned one (team == -1) is in no unit and costs nothing. The two hard constraints are per
-// team and read the shared TeamDays. The two imbalances are statistics over all teams or pairs, so
-// they are globals.
+// Bases of the constraints. A unit is a team and its members are the assignments it has; an
+// unassigned one (team == -1) is in no unit and costs nothing. TeamConflictCost and
+// TeamUnavailabilityCost are per team and read the shared TeamDays. The two imbalances are
+// statistics over all teams or pairs, so they are globals.
 //
 // The weight of a medium constraint is in medium units: the calculator applies the 1e6 of
-// kMediumFold. Both imbalances use optimaru::unfairness_from_aggregates, so an assembly gives the
-// same double as the full recompute.
+// kMediumFold. Both imbalances use optimaru::unfairness_from_aggregates, so that changes in any
+// order give the same double.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<TournamentSchedule>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<TournamentSchedule>;
 using TsUnitConstraint = optimaru::UnitConstraint<TournamentSchedule>;
-
-// A component's kDefaultWeight as an integer, for the full recompute in int64. Fails to compile
-// when a default weight is not integral or the component is on another level.
-template <typename Component, optimaru::Level kLevel>
-constexpr std::int64_t fullRecomputeWeight() {
-    static_assert(Component::kDefaultLevel == kLevel,
-                  "the full recompute sums this constraint into "
-                  "another level");
-    constexpr auto weight = static_cast<std::int64_t>(Component::kDefaultWeight);
-    static_assert(weight == Component::kDefaultWeight,
-                  "the full recompute assumes integral default "
-                  "weights");
-    return weight;
-}
-template <typename Component>
-constexpr std::int64_t kHardWeight = fullRecomputeWeight<Component, optimaru::Level::Hard>();
-template <typename Component>
-constexpr std::int64_t kMediumWeight = fullRecomputeWeight<Component, optimaru::Level::Medium>();
-template <typename Component>
-constexpr std::int64_t kSoftWeight = fullRecomputeWeight<Component, optimaru::Level::Soft>();
 
 namespace detail {
 

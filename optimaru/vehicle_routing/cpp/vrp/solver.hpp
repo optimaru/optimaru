@@ -6,14 +6,18 @@
 #include <memory>
 #include <utility>
 
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/select/schemes.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solver_config.hpp"
+#include "vrp/catalog/moves.hpp"
 #include "vrp/model/domain.hpp"
 
 namespace vrp {
+
+class VisitGroups;
 
 // Solves a route plan with optimaru::Solver: a cheapest insertion, then local search with ruin and
 // recreate.
@@ -130,6 +134,10 @@ public:
         // Let the search pass through plans that break a hard constraint, at an adaptive price
         // (AcceptanceSettings::adaptive_penalty). The best plan is still chosen hard before soft.
         bool adaptive_penalty = false;
+
+        // The moves of move/custom/*_move.hpp, each with its own switch:
+        // own_moves.on<SomeMove>() = false.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
     };
 
     Solver() = default;
@@ -159,6 +167,13 @@ public:
 
 private:
     Config config_;
+};
+
+// What a move's `from(context)` can read (optimaru/move/custom/own_moves.hpp).
+struct MoveContext {
+    const Solver::Config& config;
+    const VehicleRoutePlan& plan;  // the groups are placed, other visits may wait
+    const std::shared_ptr<const VisitGroups>& groups;  // move/custom/visit_insertion.hpp
 };
 
 // Checks the groups and orders: no group index below -1, a visit comes after visits of its own

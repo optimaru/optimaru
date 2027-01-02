@@ -6,6 +6,7 @@ add_library(fl_core
 )
 target_include_directories(fl_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fl_core PUBLIC optimaru)
+optimaru_catalog(fl_core fl)
 
 add_executable(fl_demo main.cpp)
 target_link_libraries(fl_demo PRIVATE fl_core)

@@ -3,7 +3,10 @@
 
 #include <utility>
 
+#include "fl/catalog/moves.hpp"
 #include "fl/model/domain.hpp"
+#include "fl/move/custom/facility_plan.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver_config.hpp"
@@ -43,30 +46,17 @@ public:
 
         // The share of the steps left by the built-in strategies that the custom moves and the
         // small moves (change, swap) divide equally; the small moves have the rest too. 1: with
-        // three custom moves, each is drawn on a quarter of those steps.
+        // three custom moves on, each is drawn on a quarter of those steps.
         double custom_move_probability = 1.0;
 
-        // CloseFacilityMove: empty one used facility in a single move.
-        bool close_facility_moves = true;
+        // The moves of move/custom/, each with its own switch.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
         // How many of a consumer's nearest facilities the custom moves look at when they close its
         // facility. 0 switches CloseFacilityMove, SwapFacilityMove and ResiteFacilitiesMove off.
         int close_facility_keep = 8;
-        // The probability that the consumers of an emptied facility go together to one other site
-        // instead of being spread over the open ones.
+        // CloseFacilityMove: the probability that the consumers of an emptied facility go together
+        // to one other site instead of being spread over the open ones.
         double close_facility_migrate_probability = 0.25;
-
-        // SwapFacilityMove: open a closed facility and close the one that serves its surroundings,
-        // in a single move. Without it the search keeps the facilities it first settled on.
-        bool swap_facility_moves = true;
-
-        // OpenFacilityMove: open a closed facility and let it take the consumers nearer to it. It
-        // reaches a solution with one facility more, as ResiteFacilitiesMove does. Off: it made a
-        // solve from nothing worse; try it where a search has to add a facility.
-        bool open_facility_moves = false;
-
-        // ResiteFacilitiesMove: open and close up to two facilities each around one consumer, then
-        // settle who goes where.
-        bool resite_facility_moves = true;
     };
 
     Solver() = default;
@@ -86,6 +76,16 @@ public:
 
 private:
     Config config_;
+};
+
+// What a move's `from(context)` can read (optimaru/move/custom/own_moves.hpp).
+struct MoveContext {
+    const Solver::Config& config;
+    const FacilityLocationProblem& problem;
+    // Shared by the moves of one solve; a list no move asks for is not built.
+    NearestLists& nearest;
+    // config.close_facility_keep, at most every facility. At 0 a move that closes does not apply.
+    int keep;
 };
 
 }  // namespace fl

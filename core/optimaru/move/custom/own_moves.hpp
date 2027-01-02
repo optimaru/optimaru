@@ -20,8 +20,11 @@ namespace optimaru {
 //   static constexpr bool kDefaultOn = false;
 //   static constexpr const char* kDescription = "...";   // for the Python stub
 //
-// A move that reads other settings has a static `from(config)` that makes it; the others are
-// default-constructed.
+// A move that needs more has a static `from(context)` that makes it, or returns null where it has
+// nothing to do; the others are default-constructed. The context is what the use case's solver
+// hands to add_own_moves(): its Config, or a struct that also holds the problem and what the solver
+// built for the moves. `kWeight` is the move's relative weight in the step's move table, 1 when
+// left out.
 template <typename Moves>
 class OwnMoves;
 
@@ -52,32 +55,47 @@ private:
 
 namespace detail {
 
-template <typename Move, typename Config, typename = void>
-struct MadeFromConfig : std::false_type {};
-template <typename Move, typename Config>
-struct MadeFromConfig<Move, Config,
-                      std::void_t<decltype(Move::from(std::declval<const Config&>()))>>
+template <typename Move, typename Context, typename = void>
+struct MadeFromContext : std::false_type {};
+template <typename Move, typename Context>
+struct MadeFromContext<Move, Context,
+                       std::void_t<decltype(Move::from(std::declval<const Context&>()))>>
     : std::true_type {};
+
+template <typename Move, typename = void>
+struct OwnMoveWeight {
+    static constexpr double value = 1.0;
+};
+template <typename Move>
+struct OwnMoveWeight<Move, std::void_t<decltype(Move::kWeight)>> {
+    static constexpr double value = Move::kWeight;
+    static_assert(value > 0, "kWeight must be above 0; kDefaultOn = false turns a move off");
+};
 
 }  // namespace detail
 
-template <typename Move, typename Config>
-std::unique_ptr<Move> make_own_move(const Config& config) {
-    if constexpr (detail::MadeFromConfig<Move, Config>::value) {
-        return Move::from(config);
+template <typename Move, typename Context>
+std::unique_ptr<Move> make_own_move(const Context& context) {
+    if constexpr (detail::MadeFromContext<Move, Context>::value) {
+        return Move::from(context);
     } else {
         return std::make_unique<Move>();
     }
 }
 
 // Registers the moves that are on in `config.own_moves`, in the order of the list.
-template <typename Engine, typename Config>
-void add_own_moves(Engine& engine, const Config& config) {
+template <typename Engine, typename Config, typename Context>
+void add_own_moves(Engine& engine, const Config& config, const Context& context) {
     decltype(config.own_moves)::List::for_each([&](auto tag) {
         using Move = typename decltype(tag)::type;
-        if (config.own_moves.template on<Move>())
-            engine.add_move_operator(make_own_move<Move>(config));
+        if (!config.own_moves.template on<Move>()) return;
+        if (auto move = make_own_move<Move>(context))
+            engine.add_move_operator(std::move(move), detail::OwnMoveWeight<Move>::value);
     });
+}
+template <typename Engine, typename Config>
+void add_own_moves(Engine& engine, const Config& config) {
+    add_own_moves(engine, config, config);
 }
 
 }  // namespace optimaru

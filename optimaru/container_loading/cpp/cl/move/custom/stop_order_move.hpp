@@ -1,9 +1,10 @@
-#ifndef CL_MOVE_CUSTOM_STOP_ORDER_HPP
-#define CL_MOVE_CUSTOM_STOP_ORDER_HPP
+#ifndef CL_MOVE_CUSTOM_STOP_ORDER_MOVE_HPP
+#define CL_MOVE_CUSTOM_STOP_ORDER_MOVE_HPP
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <random>
 #include <vector>
 
@@ -26,14 +27,25 @@ namespace cl {
 // When no container has such items, one random item is relocated.
 class StopOrderMove final : public optimaru::MoveOperator<ContainerLoadingProblem> {
 public:
-    const char* name() const override { return "stopOrder"; }
+    static constexpr const char* kSetting = "stop_order";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "put a container's loading order back in stop blocks, the latest "
+            "stop first, with one change inside one block: an item moved, two "
+            "swapped, or the block sorted by volume, height, base area, depth or "
+            "at random. Used only when at least two items have an unload_order.";
 
-    // Whether at least two items have an unloadOrder.
-    static bool applies(const ContainerLoadingProblem& problem) {
-        int ordered = 0;
-        for (const Item& item : problem.items) ordered += item.unloadOrder ? 1 : 0;
-        return ordered >= 2;
+    // Null unless at least two items have an unloadOrder.
+    template <typename Context>
+    static std::unique_ptr<StopOrderMove> from(const Context& context) {
+        const std::vector<Item>& items = context.problem.items;
+        const auto ordered = std::count_if(items.begin(), items.end(), [](const Item& item) {
+            return item.unloadOrder.has_value();
+        });
+        return ordered >= 2 ? std::make_unique<StopOrderMove>() : nullptr;
     }
+
+    const char* name() const override { return "stopOrder"; }
 
     bool apply(optimaru::OperatorContext<ContainerLoadingProblem>& ctx, std::mt19937_64& rng,
                std::vector<int>& entities) override {
@@ -160,4 +172,4 @@ private:
 
 }  // namespace cl
 
-#endif  // CL_MOVE_CUSTOM_STOP_ORDER_HPP
+#endif  // CL_MOVE_CUSTOM_STOP_ORDER_MOVE_HPP

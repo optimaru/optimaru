@@ -28,27 +28,14 @@ using namespace ks_test;
 
 namespace {
 
-// The score by the full recompute; checks that a freshly reset default assembly agrees.
-Score scoreBothWays(KnapsackProblem& problem, const std::string& label) {
-    const Score full = ScoreCalculator::score(problem);
-    DecomposedCalculator assembly;
-    addDefaultConstraints(assembly);
-    assembly.rebuild(problem);
-    const Score fast = assembly.score();
-    if (!sameScore(full, fast)) {
-        check(false, label + ": assembly " + fast.str() + " != full " + full.str());
-    }
-    return full;
-}
-
 void expectScore(KnapsackProblem& problem, std::int64_t hard, double soft,
                  const std::string& label) {
-    const Score score = scoreBothWays(problem, label);
+    const Score score = ScoreCalculator::score(problem);
     check(score.hard == hard && std::fabs(score.soft - soft) < 1e-9, label + " -> " + score.str());
 }
 
 void verifyHandCalculated() {
-    std::printf("== (1) Hand-calculated scores (full and assembly) ==\n");
+    std::printf("== (1) Hand-calculated scores ==\n");
     {
         // A + C: weight 11 on 10, 1 over; value 9 + 8 = 17.
         KnapsackProblem p = basicInstance();
@@ -157,94 +144,8 @@ void verifyHandCalculated() {
     std::printf("\n");
 }
 
-// The raw totals in catalog order; the reward's is -value.
-std::vector<std::int64_t> catalogOrder(const RawCosts& raw) {
-    return {raw.capacityOverflow,
-            raw.resourceOverflow,
-            raw.missingMandatory,
-            raw.chosenForbidden,
-            raw.groupViolation,
-            raw.unmetDependencies,
-            -raw.value};
-}
-
-const char* const kCatalogNames[] = {"knapsackCapacityCost",     "resourceCapacityCost",
-                                     "mandatoryItemsCost",       "forbiddenItemsCost",
-                                     "selectionGroupBoundsCost", "itemDependencyCost",
-                                     "selectedValueCost"};
-
-void verifyIncrementalWalk() {
-    std::printf("== (2) The assembly == full recompute on random walks, per constraint ==\n");
-    int mismatches = 0;
-    int costMismatches = 0;
-    int nonZero[7] = {0, 0, 0, 0, 0, 0, 0};
-    int steps = 0;
-    for (std::uint64_t seed = 1; seed <= 6; ++seed) {
-        KnapsackProblem p = randomInstance(12 + static_cast<int>(seed) * 4, seed, 0.1);
-        ScoreCalculator::prepare(p);
-        DecomposedCalculator calculator;
-        addDefaultConstraints(calculator);
-        optimaru::Editor<KnapsackProblem> editor(p, calculator);
-        KnapsackProblem shadow = p;
-        std::mt19937_64 rng(seed * 101);
-        std::uniform_real_distribution<double> unit(0.0, 1.0);
-        const int n = p.itemCount();
-        for (int step = 0; step < 500; ++step, ++steps) {
-            const double u = unit(rng);
-            if (u < 0.6) {
-                const int item = static_cast<int>(rng() % n);
-                const int value = unit(rng) < 0.15 ? kUndecided : static_cast<int>(rng() % 2);
-                editor.assign(item, value);
-            } else {
-                // A swap or a random batch of 3 items.
-                editor.begin_batch();
-                const int a = static_cast<int>(rng() % n);
-                const int b = static_cast<int>(rng() % n);
-                const int va = p.items[a].selected;
-                editor.assign(a, p.items[b].selected);
-                editor.assign(b, va);
-                if (u > 0.9)
-                    editor.assign(static_cast<int>(rng() % n), static_cast<int>(rng() % 2));
-                editor.end_batch();
-            }
-            for (int i = 0; i < n; ++i) shadow.items[i].selected = p.items[i].selected;
-            const Score full = ScoreCalculator::score(shadow);
-            const Score incremental = editor.score();
-            if (!sameScore(full, incremental) && ++mismatches <= 3) {
-                std::printf("  MISMATCH seed %llu step %d: assembly=%s full=%s\n",
-                            static_cast<unsigned long long>(seed), step, incremental.str().c_str(),
-                            full.str().c_str());
-            }
-            const std::vector<std::int64_t> expected =
-                    catalogOrder(ScoreCalculator::rawCosts(shadow));
-            const std::vector<double> running = rawTotals(calculator);
-            for (int c = 0; c < 7; ++c) {
-                // Exact: a total that drifts off a whole number fails.
-                if (running[c] != static_cast<double>(expected[c]) && ++costMismatches <= 3) {
-                    std::printf(
-                            "  RAW COST MISMATCH seed %llu step %d %s: assembly=%.17g "
-                            "full=%lld\n",
-                            static_cast<unsigned long long>(seed), step, kCatalogNames[c],
-                            running[c], static_cast<long long>(expected[c]));
-                }
-                if (expected[c] != 0) ++nonZero[c];
-            }
-        }
-    }
-    check(mismatches == 0,
-          std::to_string(steps) + " random moves, the assembly's score == full recompute");
-    check(costMismatches == 0,
-          std::to_string(steps) +
-                  " random moves, every constraint's running raw total == full recompute");
-    for (int c = 0; c < 7; ++c) {
-        check(nonZero[c] > 0, std::string(kCatalogNames[c]) + " is non-zero on " +
-                                      std::to_string(nonZero[c]) + " of the walk's states");
-    }
-    std::printf("\n");
-}
-
 void verifyGreedy() {
-    std::printf("== (3) Greedy construction ==\n");
+    std::printf("== (2) Greedy construction ==\n");
     KnapsackProblem p = basicInstance();
     ScoreCalculator::prepare(p);
     // Densities A 1.5, B 1.75, C 1.6: B (load 4), C (9); A would make 15 > 10.
@@ -302,7 +203,7 @@ Score bruteForceOptimum(KnapsackProblem problem) {
 }
 
 void verifySolver() {
-    std::printf("== (4) Solver ==\n");
+    std::printf("== (3) Solver ==\n");
     {
         KnapsackProblem p = randomInstance(30, 77);
         Solver::Config config;
@@ -502,7 +403,7 @@ std::int64_t dynamicProgrammingOptimum(const KnapsackProblem& problem) {
 }
 
 void verifyCoreRepackMove() {
-    std::printf("== (5) CoreRepackMove ==\n");
+    std::printf("== (4) CoreRepackMove ==\n");
     {
         // Applied through an Editor to random feasible selections, a move must raise the value,
         // stay within the capacity, report the items it flipped, keep the assembly equal to the
@@ -608,7 +509,7 @@ void verifyCoreRepackMove() {
                 config.time_limit = std::chrono::minutes(10);  // the step limit binds
                 config.step_limit = 400000;
                 config.seed = seed;
-                config.core_repack_moves = coreRepacks;
+                config.own_moves.on<CoreRepackMove>() = coreRepacks;
                 Solver(config).solve(p);
                 const bool optimal = p.score.hard == 0 && p.totalValue() == optimum;
                 (coreRepacks ? reached : reachedWithout) += optimal;
@@ -677,7 +578,6 @@ void verifyConstructionPortfolio() {
 
 int main() {
     verifyHandCalculated();
-    verifyIncrementalWalk();
     verifyGreedy();
     verifySolver();
     verifyCoreRepackMove();

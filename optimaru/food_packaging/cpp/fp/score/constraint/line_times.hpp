@@ -52,7 +52,7 @@ inline std::int64_t windowOverlap(const CleaningWindows& a, const CleaningWindow
     return total;
 }
 
-// The job times of every line, walked once for all five components. A changed line is walked again
+// The job times of every line, walked once for all components. A changed line is walked again
 // when a component first reads it. A move preview walks each candidate line once per pass
 // (preview_pass), from the first job that is not where it was. The pinned jobs, which the engine
 // does not see, are part of the walk.

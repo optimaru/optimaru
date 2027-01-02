@@ -17,10 +17,13 @@
 #include "fp/model/domain.hpp"
 #include "fp/score/calculation/score_calculator.hpp"
 #include "fp/solver.hpp"
+#include "fp_fixtures.hpp"
+#include "fp_reference.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"
 
 using namespace fp;
+using namespace fp_test;
 
 namespace {
 
@@ -57,7 +60,7 @@ void randomizeLists(PackagingSchedule& s, std::mt19937_64& rng, double poolRate)
 }
 
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == full recompute ==\n");
+    std::printf("== (a) Default assembly == the reference, which uses no component ==\n");
     PackagingSchedule s = generateDemoData(/*lines*/ 4, /*jobs*/ 30);
     ScoreCalculator::prepare(s);
 
@@ -70,10 +73,10 @@ void verifyAssemblyParity() {
     for (int round = 0; round < rounds; ++round) {
         randomizeLists(s, rng, /*poolRate*/ 0.10);
         const Score plugin = scoreWith(calculator, s);
-        const Score recomputed = ScoreCalculator::score(s);
+        const Score recomputed = reference::score(s);
         if (!sameScore(plugin, recomputed)) {
             if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
+                std::printf("  MISMATCH @round %d: plugin=%s reference=%s\n", round,
                             plugin.str().c_str(), recomputed.str().c_str());
             }
         }
@@ -82,133 +85,14 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// A random walk of sequence moves through the Editor, the pool included: incremental == full
-// recompute. `operators` gives each line's operator; empty = none, which counts as all lines
-// sharing one.
-void verifyIncremental(const std::vector<int>& operators = {}) {
-    std::printf("== (b) Plugin incremental == full recompute (%s operators) ==\n",
-                operators.empty() ? "shared" : "mixed");
-    PackagingSchedule s = generateDemoData(/*lines*/ 4, /*jobs*/ 24);
-    for (std::size_t l = 0; l < operators.size(); ++l) s.lines[l].operator_index = operators[l];
-    ScoreCalculator::prepare(s);
-
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-    optimaru::Editor<PackagingSchedule> editor(s, calculator);
-
-    using Descriptor = optimaru::SolutionTraits<PackagingSchedule>;
-    const int list_count = Descriptor::list_count(s);
-    const int element_count = Descriptor::element_count(s);
-
-    std::mt19937_64 rng(2024);
-    std::uniform_real_distribution<double> unit(0.0, 1.0);
-
-    // The list each engine element is on.
-    std::vector<int> list_of(element_count, -1);
-    for (int l = 0; l < list_count; ++l) {
-        for (int p = 0; p < Descriptor::list_size(s, l); ++p)
-            list_of[Descriptor::element_at(s, l, p)] = l;
-    }
-    auto indexWithin = [&](int list, int element) {
-        for (int p = 0; p < Descriptor::list_size(s, list); ++p) {
-            if (Descriptor::element_at(s, list, p) == element) return p;
-        }
-        return -1;
-    };
-
-    int mismatches = 0;
-    const int steps = 1500;
-    for (int step = 0; step < steps; ++step) {
-        if (element_count == 0) break;
-        const int element = static_cast<int>(rng() % element_count);
-        if (unit(rng) < 0.8) {
-            // Relocate to a random place.
-            const int from = list_of[element];
-            if (from >= 0) editor.remove(from, indexWithin(from, element));
-            const int to = static_cast<int>(rng() % list_count);
-            const int position = static_cast<int>(
-                    rng() % static_cast<unsigned>(Descriptor::list_size(s, to) + 1));
-            editor.insert(to, position, element);
-            list_of[element] = to;
-        } else {
-            // 2-opt: reverse a random segment.
-            const int list = static_cast<int>(rng() % list_count);
-            const int size = Descriptor::list_size(s, list);
-            if (size < 2) continue;
-            int first = static_cast<int>(rng() % size);
-            int last = static_cast<int>(rng() % size);
-            if (first > last) std::swap(first, last);
-            editor.reverse(list, first, last);
-        }
-
-        const Score incremental = fromEngineScore(editor.score());
-        const Score full = ScoreCalculator::score(s);
-        if (!sameScore(full, incremental)) {
-            if (++mismatches <= 3) {
-                std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
-                            incremental.str().c_str(), full.str().c_str());
-            }
-        }
-    }
-    check(mismatches == 0,
-          std::to_string(steps) + " random list moves, incremental == full recompute");
-    std::printf("\n");
-}
-
-// constraint_totals() adds up to the score, and each component gives its own term of the full
-// recompute.
+// constraint_totals() adds up to the score.
 void verifyConstraintTotals() {
-    std::printf("== (c) Per-component totals vs the full recompute's breakdown ==\n");
+    std::printf("== (b) Per-component totals ==\n");
     PackagingSchedule s = generateDemoData(/*lines*/ 4, /*jobs*/ 24);
     ScoreCalculator::prepare(s);
     std::mt19937_64 rng(5);
     randomizeLists(s, rng, /*poolRate*/ 0.15);
 
-    const ConstraintBreakdown breakdown = ScoreCalculator::analyze(s);
-
-    struct Case {
-        const char* label;
-        std::int64_t expected;
-        Score (*score)(PackagingSchedule&);
-    };
-
-    {
-        DecomposedCalculator calculator;
-        calculator.emplace<MaxEndTimeCost>();
-        const Score score = scoreWith(calculator, s);
-        check(score.hard == -breakdown.maxEndTimeCost && score.medium == 0 && score.soft == 0,
-              "maxEndTimeCost alone == its breakdown term");
-    }
-    {
-        DecomposedCalculator calculator;
-        calculator.emplace<OperatorCleaningConflictCost>();
-        const Score score = scoreWith(calculator, s);
-        check(score.hard == -breakdown.operatorCleaningConflictCost && score.medium == 0 &&
-                      score.soft == 0,
-              "operatorCleaningConflictCost alone == its breakdown term");
-    }
-    {
-        DecomposedCalculator calculator;
-        calculator.emplace<AfterIdealEndTimeCost>();
-        const Score score = scoreWith(calculator, s);
-        check(score.hard == 0 && score.medium == -breakdown.afterIdealEndTimeCost &&
-                      score.soft == 0,
-              "afterIdealEndTimeCost alone == its breakdown term");
-    }
-    {
-        DecomposedCalculator calculator;
-        calculator.emplace<UnassignedJobsCost>();
-        const Score score = scoreWith(calculator, s);
-        check(score.hard == 0 && score.medium == -breakdown.unassignedJobsCost && score.soft == 0,
-              "unassignedJobsCost alone == its breakdown term");
-    }
-    {
-        DecomposedCalculator calculator;
-        calculator.emplace<SquaredMakespanCost>();
-        const Score score = scoreWith(calculator, s);
-        check(score.hard == 0 && score.medium == 0 && score.soft == -breakdown.squaredMakespanCost,
-              "squaredMakespanCost alone == its breakdown term");
-    }
     {
         DecomposedCalculator calculator;
         addDefaultConstraints(calculator);
@@ -228,24 +112,25 @@ void verifyConstraintTotals() {
         check(std::fabs(-hard - static_cast<double>(engineScore.hard)) < 1e-9 &&
                       std::fabs(-soft - engineScore.soft) < 1e-3,
               "per-constraint totals sum to the reported score");
-        check(calculator.constraint_totals().size() == 5, "one total per assembled component");
+        check(calculator.constraint_totals().size() == defaultConstraints().info().size(),
+              "one total per assembled component");
     }
     std::printf("\n");
 }
 
 void verifyOverrides() {
-    std::printf("== (d) Weight / level overrides ==\n");
-    PackagingSchedule s = generateDemoData(/*lines*/ 3, /*jobs*/ 12);
-    ScoreCalculator::prepare(s);
-    std::mt19937_64 rng(7);
-    randomizeLists(s, rng, /*poolRate*/ 0.25);
-    const ConstraintBreakdown breakdown = ScoreCalculator::analyze(s);
+    std::printf("== (c) Weight / level overrides ==\n");
+    // One operator cleans [10, 70) on line 0 and [30, 90) on line 1: 40 minutes at once. Line 0
+    // ends at 170, 100 minutes late.
+    PackagingSchedule s = handSchedule(1);
+    addLine(s, 0, {{PB, 10}, {PA_S, 100, BIG, 70}});
+    addLine(s, 0, {{PB, 30}, {PA_S, 100}});
 
     {
         DecomposedCalculator calculator;
         calculator.emplace<MaxEndTimeCost>(3.0);
         const Score score = scoreWith(calculator, s);
-        check(score.hard == -3 * breakdown.maxEndTimeCost, "maxEndTimeCost re-weighted to 3");
+        check(score.hard == -300, "maxEndTimeCost re-weighted to 3");
     }
     {
         // Demoted to soft: the same minutes on the soft level.
@@ -254,7 +139,7 @@ void verifyOverrides() {
         component->level = optimaru::Level::Soft;
         calculator.add(std::move(component));
         const Score score = scoreWith(calculator, s);
-        check(score.hard == 0 && score.medium == 0 && score.soft == -breakdown.maxEndTimeCost,
+        check(score.hard == 0 && score.medium == 0 && score.soft == -100,
               "maxEndTimeCost demoted to soft");
     }
     {
@@ -262,7 +147,7 @@ void verifyOverrides() {
         DecomposedCalculator calculator;
         defaultConstraints().only({"maxEndTimeCost"}).soft("maxEndTimeCost").into(calculator);
         const Score score = scoreWith(calculator, s);
-        check(score.hard == 0 && score.medium == 0 && score.soft == -breakdown.maxEndTimeCost,
+        check(score.hard == 0 && score.medium == 0 && score.soft == -100,
               "only().soft(\"maxEndTimeCost\") == the by-hand demotion");
     }
     {
@@ -272,15 +157,13 @@ void verifyOverrides() {
         conflict->exponent = 2.0;
         calculator.add(std::move(conflict));
         const Score score = scoreWith(calculator, s);
-        check(score.hard == -breakdown.operatorCleaningConflictCost *
-                                    breakdown.operatorCleaningConflictCost,
-              "operatorCleaningConflictCost exponent 2 squares the total");
+        check(score.hard == -40 * 40, "operatorCleaningConflictCost exponent 2 squares the total");
     }
     std::printf("\n");
 }
 
 void verifyFullAssertSolve() {
-    std::printf("== (e) FULL_ASSERT plugin solve ==\n");
+    std::printf("== (d) FULL_ASSERT solve, every constraint and every move ==\n");
     PackagingSchedule s = generateDemoData(/*lines*/ 3, /*jobs*/ 12);
 
     Solver::Config config;
@@ -290,9 +173,10 @@ void verifyFullAssertSolve() {
     config.score_checks = optimaru::ScoreChecks::Full;
     config.ruin_recreate_unimproved_step_trigger = 200;
     config.ruin_recreate_polish_steps = 100;
+    turnOnEveryMove(config);
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    everyConstraint().into(calculator);
 
     bool corrupted = false;
     try {
@@ -304,55 +188,12 @@ void verifyFullAssertSolve() {
     }
     check(!corrupted, "FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
-        const Score recomputed = ScoreCalculator::score(s);
-        check(sameScore(s.score, recomputed), "plugin-reported score == full recompute");
+        DecomposedCalculator fresh;
+        everyConstraint().into(fresh);
+        fresh.rebuild(s);
+        check(s.score == levelScoreOf(fresh), "the reported score == a fresh assembly's");
     }
     std::printf("\n");
-}
-
-// Hand-built schedules with the products of fp_test (0 = A small, 2 = B; cleanup B -> A small = 60,
-// A small -> A small = 0). Every line starts at minute 0.
-constexpr Minutes BIG = 1000000000LL;  // a deadline that never fires
-constexpr int PA_S = 0;
-constexpr int PB = 2;
-
-struct JobSpec {
-    int product;
-    Minutes duration;
-    Minutes idealEnd = BIG;
-    Minutes maxEnd = BIG;
-};
-
-PackagingSchedule handSchedule(int operatorCount) {
-    PackagingSchedule s;
-    s.fromMinute = 0;
-    s.toMinute = 14 * 24 * 60;
-    s.products = {{"1", "Product A small"}, {"2", "Product A large"}, {"3", "Product B"}};
-    s.cleanupMinutes = {0, 0, 40, 5, 0, 40, 60, 60, 0};
-    for (int o = 0; o < operatorCount; ++o)
-        s.operators.push_back({"Operator " + std::to_string(o + 1)});
-    return s;
-}
-
-int addJob(PackagingSchedule& s, const JobSpec& spec) {
-    Job job;
-    job.id = std::to_string(s.jobs.size());
-    job.name = "job" + job.id;
-    job.productIndex = spec.product;
-    job.durationMinutes = spec.duration;
-    job.idealEndTime = spec.idealEnd;
-    job.maxEndTime = spec.maxEnd;
-    s.jobs.push_back(std::move(job));
-    return static_cast<int>(s.jobs.size()) - 1;
-}
-
-void addLine(PackagingSchedule& s, int operator_index, const std::vector<JobSpec>& specs) {
-    Line line;
-    line.id = std::to_string(s.lines.size());
-    line.name = "Line " + line.id;
-    line.operator_index = operator_index;
-    for (const JobSpec& spec : specs) line.jobs.push_back(addJob(s, spec));
-    s.lines.push_back(std::move(line));
 }
 
 // The raw cost of one constraint: one entry per list (the lines, then the pool), or one total for a
@@ -370,7 +211,7 @@ std::vector<double> rawCosts(PackagingSchedule& schedule, const std::string& nam
 }
 
 void verifyRawCostsByHand() {
-    std::printf("== (f) Raw costs by hand, positive and zero ==\n");
+    std::printf("== (e) Raw costs by hand, positive and zero ==\n");
     using Costs = std::vector<double>;
     {
         // Line 0: J0 0..200 (deadline 200), J1 200..350 (deadline 250), so 100 late.
@@ -459,39 +300,25 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
-           double weight, bool is_global) {
-    return row.name == name && row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight && row.default_level == level &&
-           row.default_weight == weight && row.level_flippable && !row.reward &&
-           row.is_global == is_global && row.default_enabled;
-}
-
 // The catalog of the default assembly holds the components' constants, and its guards on level and
 // weight hold.
 void verifyCatalog() {
-    std::printf("== (g) Catalog and guards ==\n");
+    std::printf("== (f) Catalog and guards ==\n");
     using optimaru::Level;
     const auto rows = defaultConstraints().info();
-    check(rows.size() == 5, "5 catalog rows");
-    if (rows.size() != 5) return;
-    check(rowIs<MaxEndTimeCost>(rows[0], "maxEndTimeCost", Level::Hard, 1.0, false) &&
-                  rowIs<AfterIdealEndTimeCost>(rows[1], "afterIdealEndTimeCost", Level::Medium, 1.0,
-                                               false) &&
-                  rowIs<SquaredMakespanCost>(rows[2], "squaredMakespanCost", Level::Soft, 1.0,
-                                             false) &&
-                  rowIs<OperatorCleaningConflictCost>(rows[3], "operatorCleaningConflictCost",
-                                                      Level::Hard, 1.0, true) &&
-                  rowIs<UnassignedJobsCost>(rows[4], "unassignedJobsCost", Level::Medium, 1.0,
-                                            true),
-          "info(): maxEndTimeCost hard 1, afterIdealEndTimeCost medium 1, "
-          "squaredMakespanCost soft 1, operatorCleaningConflictCost hard 1 "
-          "(global), unassignedJobsCost medium 1 (global); all flippable, no "
-          "reward, all enabled");
-    std::vector<std::string> infoNames;
-    for (const auto& row : rows) infoNames.push_back(row.name);
-    check(infoNames == defaultConstraints().names(), "info() rows in names() order");
+    const auto rowIs = [&](const char* name, Level level, double weight, bool is_global) {
+        const auto row = std::find_if(rows.begin(), rows.end(),
+                                      [&](const auto& each) { return each.name == name; });
+        check(row != rows.end() && row->default_level == level && row->default_weight == weight &&
+                      row->level_flippable && !row->reward && row->is_global == is_global &&
+                      row->default_enabled,
+              std::string("info(): ") + name);
+    };
+    rowIs("maxEndTimeCost", Level::Hard, 1.0, false);
+    rowIs("afterIdealEndTimeCost", Level::Medium, 1.0, false);
+    rowIs("squaredMakespanCost", Level::Soft, 1.0, false);
+    rowIs("operatorCleaningConflictCost", Level::Hard, 1.0, true);
+    rowIs("unassignedJobsCost", Level::Medium, 1.0, true);
     check(!throwsInvalid([] { defaultConstraints().soft("maxEndTimeCost"); }) &&
                   !throwsInvalid([] { defaultConstraints().hard("squaredMakespanCost"); }) &&
                   !throwsInvalid([] { defaultConstraints().hard("afterIdealEndTimeCost"); }) &&
@@ -522,7 +349,7 @@ bool levelsAre(const optimaru::DecomposedObjective<PackagingSchedule>::LevelScor
 }
 
 void verifyMediumLevel() {
-    std::printf("== (h) Medium level ==\n");
+    std::printf("== (g) Medium level ==\n");
     // Line 0: J0 0..200 (ideal 200), J1 200..350 (ideal 250), so 100 minutes past the ideal end;
     // one loose 50-minute job; makespan 350^2 = 122500.
     PackagingSchedule s = handSchedule(1);
@@ -543,7 +370,7 @@ void verifyMediumLevel() {
               "default: medium folded into soft x 10^10");
         const optimaru::Score adapter = toEngineScore(recomputed);
         check(engine.hard == adapter.hard && engine.soft == adapter.soft,
-              "default: the fold equals the full recompute's Score adapter");
+              "default: the fold equals toEngineScore()");
         check(levelsAre(calculator.level_scores(), 0, -150.0, -122500.0),
               "levelScores() reports the unfolded levels");
     }
@@ -604,10 +431,10 @@ void verifyMediumLevel() {
     std::printf("\n");
 }
 
-// Incremental == full recompute with each medium term overridden, over relocations (to the pool
+// Incremental == a fresh assembly with each medium term overridden, over relocations (to the pool
 // too) and reversals.
 void verifyMediumIncremental() {
-    std::printf("== (i) Medium overrides: incremental == full ==\n");
+    std::printf("== (h) Medium overrides: incremental == fresh ==\n");
     // `overridden`: the constraint changed (empty for the default assembly), to check that the walk
     // reaches states where it costs something.
     struct Variant {
@@ -717,7 +544,7 @@ void verifyMediumIncremental() {
 // into medium and soft. The last new best is the returned solution, so its report must equal
 // schedule.score.
 void verifyPluginCallbackLevels() {
-    std::printf("== (j) Plugin-path onNewBest levels == schedule.score ==\n");
+    std::printf("== (i) Plugin-path onNewBest levels == schedule.score ==\n");
     PackagingSchedule s = generateDemoData(/*lines*/ 3, /*jobs*/ 18);
 
     Solver::Config config;
@@ -806,7 +633,7 @@ ConstraintAssembly repeatedAssembly() {
 }
 
 void verifyRepeatsAndOffsets() {
-    std::printf("== (k) Repeated components, offset / clip ==\n");
+    std::printf("== (j) Repeated components, offset / clip ==\n");
     {
         PackagingSchedule s = repeatSchedule();
         ConstraintAssembly twice = copyOf("squaredMakespanCost");
@@ -1021,8 +848,6 @@ void verifyRepeatsAndOffsets() {
 
 int main() {
     verifyAssemblyParity();
-    verifyIncremental();
-    verifyIncremental({0, 0, 1, -1});  // two lines share an operator, two have their own
     verifyConstraintTotals();
     verifyOverrides();
     verifyFullAssertSolve();

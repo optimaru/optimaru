@@ -76,7 +76,7 @@ fl.solve(problem, time_limit_seconds=1.0, constraints=[
 | `custom_moves.resite_facility` | on | opens and closes up to two facilities each around one consumer, then settles who goes where |
 | `custom_moves.open_facility` | off | opens a closed facility and closes none |
 
-- `custom_moves.close_facility_keep` (8) is how many near facilities the first three moves look at for a consumer that has to leave; 0 turns them off.
+- `custom_moves.close_facility_keep` (8) is how many near facilities the moves that close one look at for a consumer that has to leave; 0 turns those moves off.
 - `custom_moves.share` (1) is the share of the steps these moves divide with the small ones.
 - A solve from nothing runs [late acceptance in stages](../../solving.md#late-acceptance-in-stages).
 
@@ -102,11 +102,11 @@ These 5 constraints belong to the optimaru Enterprise edition. `optimaru.facilit
 
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
+| `facility_utilization_balance_cost` | soft | none | The gap, in percentage points, between the most and the least utilized open facility (demand served over capacity). One unit of cost is one percentage point; 0 means every open facility is as full. |
 | `max_open_facilities_cost` | hard | `value` | Facilities in use beyond value, a budget on how many sites may open. One unit of cost is one facility too many; 0 means at most value facilities serve consumers. |
 | `max_service_distance_cost` | hard | `max_distance` | Distance between a consumer and its facility beyond max_distance, a promise such as next-day delivery range. One unit of cost is one unit of distance over; 0 means every consumer is within reach. |
-| `facility_utilization_balance_cost` | soft | none | The gap, in percentage points, between the most and the least utilized open facility (demand served over capacity). One unit of cost is one percentage point; 0 means every open facility is as full. |
-| `required_facility_cost` | hard | `facilities` | Facilities listed in facilities that serve no consumer: sites that are already running, or are committed, and must stay part of the network. One unit of cost is one listed facility left unused; 0 means every listed facility serves at least one consumer. |
 | `min_open_facilities_cost` | hard | `value` | Facilities in use short of value, a floor on how many sites open (for resilience, or coverage a contract asks for). One unit of cost is one facility too few; 0 means at least value facilities serve consumers. |
+| `required_facility_cost` | hard | `facilities` | Facilities listed in facilities that serve no consumer: sites that are already running, or are committed, and must stay part of the network. One unit of cost is one listed facility left unused; 0 means every listed facility serves at least one consumer. |
 
 ## Extending
 
@@ -116,10 +116,10 @@ These 5 constraints belong to the optimaru Enterprise edition. `optimaru.facilit
 |---|---|
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape) |
 | `score/constraint/` | one component per constraint; `common.hpp` has the bases |
-| `constraints.hpp` | the default set, `defaultConstraints()` |
-| `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
-| `move/custom/` | the three moves, each an `optimaru::BatchMove`: copy one for a move of your own. `facility_plan.hpp` has what they share: the lists of near facilities and consumers, and `FacilityPlan` |
-| `solver.cpp` | the engine setup; register a move in `registerMoves` |
+| `constraints.hpp` | the default set, `defaultConstraints()`, made from the files of `score/constraint/` |
+| `score/calculation/score_calculator.cpp` | `prepare()` (the checks and the distances), and the score of a finished assignment built from nothing |
+| `move/custom/` | one move per file, `<subject>_move.hpp`. The build registers it in every start and gives it a switch in `custom_moves` ([Adding a move](../../adding-a-move.md)). Copy one for a move of your own; `facility_plan.hpp` has what they share: the lists of near facilities and consumers, and `FacilityPlan` |
+| `solver.hpp`, `solver.cpp` | the engine setup, and `MoveContext`, what a move can read |
 
 Build and test:
 

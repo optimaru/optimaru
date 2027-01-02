@@ -129,15 +129,16 @@ class SolverConfig:
     """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
 
     class CustomMoves(_settings.CustomMoves):
-        """``config.custom_moves``: A step's move: this use case's own move, and your own in C++ (`libraries`)."""
+        """``config.custom_moves``: A step's move: this use case's own moves, and your own in C++ (`libraries`)."""
 
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
         kempe_chain: bool
-        """KempeChainMove: two rounds trade a ring of matches that share teams, so every team still plays once in
-        both.
+        """KempeChainMove: two rounds trade a ring of matches that share teams, so every team still plays once in both.
         """
+        # End of scripts/catalog.py
 
     custom_moves: CustomMoves
-    """A step's move: this use case's own move, and your own in C++ (`libraries`)."""
+    """A step's move: this use case's own moves, and your own in C++ (`libraries`)."""
 
     class Moves:
         """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
@@ -211,8 +212,8 @@ def constraint_costs(schedule: LeagueSchedule, constraints: Iterable[Any] | None
     "hard" | "medium" | "soft", "reward": bool, "level_flippable": bool, "name": str, "label": str,
     "default_weight": float, "default_level": str}}.
 
-    "costs" has one entry per round position, empty rounds included, for start_to_away_hop_cost,
-    away_to_end_hop_cost and workday_classic_matches_cost, and one total for the others.
+    "costs" has one entry per round position, empty rounds included, or one total for a constraint that compares
+    matches ("global").
 
     None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
     name, from the second on, has the key "<name>#<k>". `optimaru.sports_league_scheduling.constraints.score()`

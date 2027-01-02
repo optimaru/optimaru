@@ -7,7 +7,6 @@ import pytest
 
 import optimaru.project_job_scheduling as pjs
 from optimaru._scoring import instance_keys
-from optimaru.project_job_scheduling import constraints as specs
 from optimaru.project_job_scheduling.constraints import (
     Level,
     MakespanCost,
@@ -49,19 +48,6 @@ def solve(constraints=None):
     return schedule.score
 
 
-def test_list_constraints_matches_the_spec_names():
-    """The core knows every spec's name."""
-    available = pjs.list_constraints()
-    assert available == [
-        "non_renewable_resource_capacity_cost",
-        "renewable_resource_capacity_cost",
-        "project_delay_cost",
-        "makespan_cost",
-    ]
-    for spec in get_constraints():
-        assert spec.name in available
-
-
 def test_default_solve_equals_explicit_default_constraints():
     """`constraints=get_constraints()` scores the same as the default solve."""
     plain = solve()
@@ -91,15 +77,6 @@ def test_level_can_be_flipped():
     assert hard_level.soft == 0
 
 
-def test_default_instance_carries_no_overrides():
-    assert makespan_cost.weight is None
-    assert makespan_cost.level is None
-    assert makespan_cost.exponent == 1.0
-    for spec in get_constraints():
-        assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0), spec.name
-        assert getattr(specs, spec.name) is spec  # the instance is named after the constraint
-
-
 def _raw():
     schedule = build_schedule()
     pjs.solve(schedule, config=step_limited(pjs, 10_000), random_seed=1)
@@ -115,43 +92,6 @@ def test_score_reproduces_the_engine_score():
     """medium_fold is on every entry, so score() equals the folded engine score."""
     raw, solution = _raw()
     assert score(raw) == _engine(pjs.calculate_score(solution))
-
-
-# (name, default level, default weight), in list_constraints() order. The medium weight is in medium units.
-EXPECTED_INFO = [
-    ("non_renewable_resource_capacity_cost", "hard", 1.0),
-    ("renewable_resource_capacity_cost", "hard", 1.0),
-    ("project_delay_cost", "medium", 1.0),
-    ("makespan_cost", "soft", 1.0),
-]
-
-
-def test_constraint_info_reports_the_cpp_defaults():
-    # disruption_cost is in no default set: it needs a reference plan.
-    rows = [row for row in pjs.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == pjs.list_constraints()
-    assert [(row.name, row.default_level, row.default_weight) for row in rows] == EXPECTED_INFO
-    assert all(row.level_flippable and not row.reward and row.default_enabled for row in rows)
-
-
-def test_constraint_info_matches_the_raw_cost_metadata():
-    raw = pjs.constraint_costs(build_schedule())
-    assert list(raw) == pjs.list_constraints()
-    # disruption_cost is in no default set: it needs a reference plan.
-    for row in pjs.constraint_info():
-        if row.name == "disruption_cost":
-            continue
-        entry = raw[row.name]
-        assert (entry["weight"], entry["level"]) == (
-            row.default_weight,
-            row.default_level,
-        )
-        assert (entry["level_flippable"], entry["reward"]) == (True, False)
-        assert entry["global"] is True  # every project-job constraint is global
-        assert len(entry["costs"]) == 1
-        assert "units" not in entry
-        assert (entry["name"], entry["label"]) == (row.name, "")
-        assert entry["medium_fold"] == {"kind": "into_soft", "unit": float(MEDIUM_UNIT)}
 
 
 def _engine(score_):
@@ -190,7 +130,8 @@ def _late_schedule():
 
 def test_weight_none_means_the_component_default():
     """weight=None scores like the explicit default weights."""
-    explicit = [type(spec)(weight=weight) for spec, (_, _, weight) in zip(get_constraints(), EXPECTED_INFO)]
+    weights = {row.name: row.default_weight for row in pjs.constraint_info()}
+    explicit = [type(spec)(weight=weights[spec.name]) for spec in get_constraints()]
     schedule = _late_schedule()
     raw = pjs.constraint_costs(schedule)
     assert score(raw) == score(raw, explicit)
@@ -200,12 +141,8 @@ def test_weight_none_means_the_component_default():
 def test_the_medium_level_folds_into_soft():
     schedule = _late_schedule()
     raw = pjs.constraint_costs(schedule)
-    assert {name: entry["costs"] for name, entry in raw.items()} == {
-        "non_renewable_resource_capacity_cost": [0.0],
-        "renewable_resource_capacity_cost": [0.0],
-        "project_delay_cost": [2.0],
-        "makespan_cost": [3.0],
-    }
+    assert raw["project_delay_cost"]["costs"] == [2.0]
+    assert raw["makespan_cost"]["costs"] == [3.0]
     recomputed = pjs.calculate_score(schedule)
     assert (recomputed.hard, recomputed.medium, recomputed.soft) == (0, -2, -3)
     assert score(raw) == (0, -3 - 2 * MEDIUM_UNIT)

@@ -8,13 +8,13 @@ namespace fab {
 // Use of an operator, reticle, fixture or transporter beyond its capacity. Per resource: the
 // time-integrated excess over its capacity of the assignments that require it. An operation that
 // lists a resource twice uses it twice.
-struct AuxiliaryResourceCapacityCost final : ScheduleViewConstraint {
+struct AuxiliaryResourceCapacityCost final
+    : ScheduleViewConstraint<AuxiliaryResourceCapacityCost, Per::Resource> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
-    static constexpr Term kTerm = Term::AuxiliaryResourceCapacityCost;
 
     explicit AuxiliaryResourceCapacityCost(double weight = kDefaultWeight)
-        : ScheduleViewConstraint("auxiliaryResourceCapacityCost", weight, kDefaultLevel, kTerm) {}
+        : ScheduleViewConstraint("auxiliaryResourceCapacityCost", weight, kDefaultLevel) {}
 
     // `users` has one entry per listing.
     static std::int64_t resourceCost(const SemiconductorSchedule& schedule, int resource,

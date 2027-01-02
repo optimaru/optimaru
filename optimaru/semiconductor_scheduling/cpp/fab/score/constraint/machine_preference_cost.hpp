@@ -8,13 +8,12 @@ namespace fab {
 // Preference cost of the chosen equipment. Per operation: the preference cost of the last eligible
 // option on its machine, also when the duration does not match; 0 without an assignment or on a
 // machine that is not eligible.
-struct MachinePreferenceCost final : ScheduleViewConstraint {
+struct MachinePreferenceCost final : ScheduleViewConstraint<MachinePreferenceCost, Per::Operation> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
-    static constexpr Term kTerm = Term::MachinePreferenceCost;
 
     explicit MachinePreferenceCost(double weight = kDefaultWeight)
-        : ScheduleViewConstraint("machinePreferenceCost", weight, kDefaultLevel, kTerm) {}
+        : ScheduleViewConstraint("machinePreferenceCost", weight, kDefaultLevel) {}
 
     static std::int64_t rowCost(const SemiconductorSchedule& schedule, int row,
                                 const ScorePlacement* p) {

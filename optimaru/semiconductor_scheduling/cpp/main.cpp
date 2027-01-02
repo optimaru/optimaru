@@ -6,6 +6,7 @@
 #include <random>
 #include <string>
 
+#include "fab/constraints.hpp"
 #include "fab/model/domain.hpp"
 #include "fab/score/calculation/score_calculator.hpp"
 #include "fab/solver.hpp"
@@ -79,8 +80,10 @@ int main(int argc, char** argv) {
                 static_cast<long long>(schedule.totalWeightedTardiness),
                 static_cast<long long>(schedule.totalCycleTime));
     const RawTotals raw = ScoreCalculator::rawCosts(schedule);
-    for (int t = 0; t < kTermCount; ++t)
-        std::printf("  term %2d: %lld\n", t,
-                    static_cast<long long>(raw[static_cast<std::size_t>(t)]));
+    CatalogConstraints::for_each([&raw](auto tag) {
+        using Component = typename decltype(tag)::type;
+        std::printf("  %s: %lld\n", Component().name.c_str(),
+                    static_cast<long long>(raw[termOf<Component>()]));
+    });
     return schedule.score.hard == 0 ? 0 : 1;
 }

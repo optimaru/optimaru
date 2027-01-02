@@ -8,13 +8,12 @@ namespace fab {
 // Transport time missing between consecutive route steps. Per lot: max(0, transport time between
 // the machine groups - (next start - previous end)) for each consecutive pair of assigned steps.
 // The last transport_times entry wins; none = 0, which still charges a route overlap.
-struct MissingTransportTimeCost final : ScheduleViewConstraint {
+struct MissingTransportTimeCost final : ScheduleViewConstraint<MissingTransportTimeCost, Per::Lot> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
-    static constexpr Term kTerm = Term::MissingTransportTimeCost;
 
     explicit MissingTransportTimeCost(double weight = kDefaultWeight)
-        : ScheduleViewConstraint("missingTransportTimeCost", weight, kDefaultLevel, kTerm) {}
+        : ScheduleViewConstraint("missingTransportTimeCost", weight, kDefaultLevel) {}
 
     static std::int64_t lotCost(const SemiconductorSchedule& schedule, int lot,
                                 const ScorePlacement* const* route,

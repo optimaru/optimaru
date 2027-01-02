@@ -6,6 +6,7 @@ add_library(ts_core
 )
 target_include_directories(ts_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ts_core PUBLIC optimaru)
+optimaru_catalog(ts_core ts)
 
 add_executable(ts_demo main.cpp)
 target_link_libraries(ts_demo PRIVATE ts_core)

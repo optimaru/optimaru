@@ -7,9 +7,9 @@
 #include <string>
 #include <vector>
 
+#include "ms/constraints.hpp"
 #include "ms/model/demo_data.hpp"
 #include "ms/model/domain.hpp"
-#include "ms/score/calculation/score_calculator.hpp"
 #include "ms/solver.hpp"
 
 using namespace ms;
@@ -55,30 +55,18 @@ void printSchedule(const MeetingSchedule& schedule) {
     std::printf("\n");
 }
 
-void printBreakdown(const Breakdown& b) {
-    // Raw totals, with the default weight of each soft term in brackets.
-    const struct {
-        const char* level;
-        const char* name;
-        std::int64_t value;
-    } rows[] = {
-            {"hard", "roomConflictCost", b.roomConflictCost},
-            {"hard", "overtimeCost", b.overtimeCost},
-            {"hard", "requiredAttendanceConflictCost", b.requiredAttendanceConflictCost},
-            {"hard", "roomCapacityCost", b.roomCapacityCost},
-            {"hard", "dayCrossingCost", b.dayCrossingCost},
-            {"medium", "requiredAndPreferredAttendanceConflictCost",
-             b.requiredAndPreferredAttendanceConflictCost},
-            {"medium", "preferredAttendanceConflictCost", b.preferredAttendanceConflictCost},
-            {"soft", "meetingEndTimeCost (x1)", b.meetingEndTimeCost},
-            {"soft", "consecutiveMeetingsCost (x100)", b.consecutiveMeetingsCost},
-            {"soft", "meetingOverlapCost (x10)", b.meetingOverlapCost},
-            {"soft", "largerRoomCapacityCost (x1)", b.largerRoomCapacityCost},
-            {"soft", "roomChangeCost (x1)", b.roomChangeCost},
-    };
-    for (const auto& row : rows) {
-        std::printf("  [%-6s] %-44s %lld\n", row.level, row.name,
-                    static_cast<long long>(row.value));
+// The raw cost of every default constraint.
+void printCosts(MeetingSchedule& schedule) {
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(schedule);
+    for (const auto& entry : calculator.constraint_costs()) {
+        const char* level = entry.is_hard                            ? "hard"
+                            : entry.level == optimaru::Level::Medium ? "medium"
+                                                                     : "soft";
+        double raw = 0.0;
+        for (double cost : entry.unit_costs) raw += cost;
+        std::printf("  [%-6s] %-44s %.0f (x%g)\n", level, entry.name.c_str(), raw, entry.weight);
     }
     std::printf("\n");
 }
@@ -108,7 +96,7 @@ int main(int argc, char** argv) {
     std::printf("\n  final score: %s  (feasible=%s)\n\n", schedule.score.str().c_str(),
                 schedule.score.feasible() ? "true" : "false");
     printSchedule(schedule);
-    printBreakdown(ScoreCalculator::computeBreakdown(schedule));
+    printCosts(schedule);
 
     bool allAssigned = true;
     for (const MeetingAssignment& assignment : schedule.meetingAssignments) {

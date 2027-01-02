@@ -1,45 +1,16 @@
 #include "mc/score/calculation/score_calculator.hpp"
 
-#include <algorithm>
 #include <cstdint>
-#include <cstdlib>
 #include <stdexcept>
 #include <string>
 #include <unordered_set>
 #include <vector>
 
-#include "mc/score/constraint/cut_weight_cost.hpp"
-#include "mc/score/constraint/different_partition_pairs_cost.hpp"
-#include "mc/score/constraint/fixed_partition_cost.hpp"
-#include "mc/score/constraint/partition_imbalance_cost.hpp"
-#include "mc/score/constraint/partition_size_bounds_cost.hpp"
-#include "mc/score/constraint/same_partition_pairs_cost.hpp"
+#include "mc/constraints.hpp"
 
 namespace mc {
 
 namespace {
-
-constexpr auto kFixedWeight = static_cast<std::int64_t>(FixedPartitionCost::kDefaultWeight);
-constexpr auto kSameWeight = static_cast<std::int64_t>(SamePartitionPairsCost::kDefaultWeight);
-constexpr auto kDifferentWeight =
-        static_cast<std::int64_t>(DifferentPartitionPairsCost::kDefaultWeight);
-constexpr auto kSizeWeight = static_cast<std::int64_t>(PartitionSizeBoundsCost::kDefaultWeight);
-constexpr auto kImbalanceWeight = static_cast<std::int64_t>(PartitionImbalanceCost::kDefaultWeight);
-constexpr auto kCutWeight = static_cast<std::int64_t>(CutWeightCost::kDefaultWeight);
-static_assert(kFixedWeight == FixedPartitionCost::kDefaultWeight &&
-                      kSameWeight == SamePartitionPairsCost::kDefaultWeight &&
-                      kDifferentWeight == DifferentPartitionPairsCost::kDefaultWeight &&
-                      kSizeWeight == PartitionSizeBoundsCost::kDefaultWeight &&
-                      kImbalanceWeight == PartitionImbalanceCost::kDefaultWeight &&
-                      kCutWeight == CutWeightCost::kDefaultWeight,
-              "the full recompute assumes integral default weights");
-static_assert(FixedPartitionCost::kDefaultLevel == optimaru::Level::Hard &&
-                      SamePartitionPairsCost::kDefaultLevel == optimaru::Level::Hard &&
-                      DifferentPartitionPairsCost::kDefaultLevel == optimaru::Level::Hard &&
-                      PartitionSizeBoundsCost::kDefaultLevel == optimaru::Level::Hard &&
-                      PartitionImbalanceCost::kDefaultLevel == optimaru::Level::Soft &&
-                      CutWeightCost::kDefaultLevel == optimaru::Level::Soft,
-              "the full recompute assumes four hard constraints, then two soft ones");
 
 [[noreturn]] void invalid(const std::string& message) { throw std::invalid_argument(message); }
 
@@ -154,46 +125,12 @@ void ScoreCalculator::prepare(MaxCutProblem& problem) {
     problem.prepared = true;
 }
 
-RawCosts ScoreCalculator::rawCosts(const MaxCutProblem& problem) {
-    RawCosts raw;
-    const int n = problem.vertexCount();
-    int count[kSideCount] = {0, 0};
-    for (int v = 0; v < n; ++v) {
-        const int s = problem.sideOf(v);
-        if (s < 0) continue;
-        ++count[s];
-        const int fixed =
-                static_cast<std::size_t>(v) < problem.fixedSide.size() ? problem.fixedSide[v] : -1;
-        if (fixed >= 0 && fixed != s) ++raw.fixed[s];
-    }
-    for (const VertexPair& pair : problem.samePartitionPairs) {
-        const int a = problem.sideOf(pair.first);
-        if (a >= 0 && problem.sideOf(pair.second) != a) ++raw.same[a];
-    }
-    for (const VertexPair& pair : problem.differentPartitionPairs) {
-        const int a = problem.sideOf(pair.first);
-        if (a >= 0 && problem.sideOf(pair.second) == a) ++raw.different[a];
-    }
-    for (int s = 0; s < kSideCount; ++s)
-        raw.size[s] = std::max(0, problem.minSize() - count[s]) +
-                      std::max(0, count[s] - problem.max_size());
-    raw.imbalance = std::abs(count[0] - count[1]);
-    raw.cut = problem.cutWeight();
-    return raw;
-}
-
-Score ScoreCalculator::scoreOf(const RawCosts& raw) {
-    Score score;
-    score.hard = -(kFixedWeight * raw.fixedTotal() + kSameWeight * raw.sameTotal() +
-                   kDifferentWeight * raw.differentTotal() + kSizeWeight * raw.sizeTotal());
-    // A reward: the raw cost is -cut.
-    score.soft = static_cast<double>(kCutWeight * raw.cut - kImbalanceWeight * raw.imbalance);
-    return score;
-}
-
 Score ScoreCalculator::score(MaxCutProblem& problem) {
     prepare(problem);
-    problem.score = scoreOf(rawCosts(problem));
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(problem);
+    problem.score = calculator.score();
     problem.scored = true;
     return problem.score;
 }

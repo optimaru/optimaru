@@ -14,6 +14,7 @@ import optimaru.container_loading as cl
 from optimaru.container_loading.constraints import score
 from optimaru.container_loading.models import ContainerLoadingProblemModel as Model
 
+from .._reference import check_reference
 from .._settings import step_limited
 from . import reference_container_loading as ref
 
@@ -126,7 +127,7 @@ def assert_parity(problem: cl.ContainerLoadingProblem) -> None:
     assert ref.loading_faults(model) == []
     engine = cl.constraint_costs(problem)
     expected = ref.raw_costs(model)
-    assert {name: entry["costs"] for name, entry in engine.items()} == expected
+    assert {name: engine[name]["costs"] for name in expected} == expected
     assert score(engine) == (model.score_hard, model.score_soft)
 
 
@@ -143,6 +144,11 @@ def test_solved_problems_are_valid_and_cost_what_the_reference_says(seed):
     config = cl.SolverConfig(stop={"time_limit_seconds": 30, "step_limit": 1500}, run={"random_seed": seed})
     cl.solve(problem, config=config)
     assert_parity(problem)
+
+
+@pytest.mark.parametrize("row", cl.constraint_info(), ids=lambda row: row.name)
+def test_a_constraint_has_a_reference(row):
+    check_reference(row, ref.raw_costs(Model.from_core(cl.generate_demo_data(4, 1))))
 
 
 def test_the_demo_and_the_fixture_are_valid_loadings():

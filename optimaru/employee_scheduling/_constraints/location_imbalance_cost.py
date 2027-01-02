@@ -13,6 +13,7 @@ class LocationImbalanceCost(_EsConstraint):
     """
 
     name = "location_imbalance_cost"
+    in_defaults = False
     label_en = "Location imbalance"
     label_ko = "장소 근무 불균형"
     description_en = (

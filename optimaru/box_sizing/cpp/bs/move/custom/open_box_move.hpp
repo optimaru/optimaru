@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-#include "bs/move/custom/open_set_move.hpp"
+#include "bs/move/custom/open_set.hpp"
 
 namespace bs {
 
@@ -16,6 +16,16 @@ namespace bs {
 // is reached, or when no parcel would move.
 class OpenBoxMove final : public OpenSetMove {
 public:
+    static constexpr const char* kSetting = "open_box";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "put one more size into use and pull in every "
+            "parcel it serves cheaper. No move at max_box_types.";
+
+    template <typename Context>
+    static std::unique_ptr<OpenBoxMove> from(const Context& context) {
+        return makeFor<OpenBoxMove>(context);
+    }
     using OpenSetMove::OpenSetMove;
 
     const char* name() const override { return "openBox"; }

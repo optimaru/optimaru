@@ -35,6 +35,64 @@ namespace ts {
 // follows every assignment, also within a batch.
 class TeamCountMove final : public optimaru::MoveOperator<TournamentSchedule> {
 public:
+    static constexpr const char* kSetting = "team_count";
+    static constexpr bool kDefaultOn = true;
+    // Beside 1 for change and swap together: one step in fifty (tuned on the benchmark at 30 s). At
+    // a higher weight it takes the steps that settle the schedule.
+    static constexpr double kWeight = 0.02;
+    static constexpr const char* kDescription =
+            "change the number of teams that play at all, in one step. "
+            "Without it the search hardly ever gets from one number of teams to another.";
+
+    // nullptr when the assembly counts no TeamDays, and when no reshape can help: every team is
+    // needed, or every team has a pinned assignment.
+    template <typename Context>
+    static std::unique_ptr<TeamCountMove> from(const Context& context) {
+        if (context.days == nullptr) return nullptr;
+        const TournamentSchedule& schedule = context.schedule;
+        const int teamCount = schedule.teamCount();
+        const int dayCount = schedule.dayCount();
+        const std::int64_t assignmentCount =
+                static_cast<std::int64_t>(schedule.teamAssignments.size());
+
+        std::vector<std::int64_t> perDay(static_cast<std::size_t>(dayCount), 0);
+        std::vector<std::vector<int>> assignmentsOfDay(static_cast<std::size_t>(dayCount));
+        std::vector<char> drainable(teamCount, 1);
+        for (int i = 0; i < static_cast<int>(schedule.teamAssignments.size()); ++i) {
+            const TeamAssignment& assignment = schedule.teamAssignments[i];
+            ++perDay[assignment.day];
+            assignmentsOfDay[assignment.day].push_back(i);
+            if (assignment.pinned && assignment.team >= 0) drainable[assignment.team] = 0;
+        }
+        std::int64_t confrontations = 0;
+        std::int64_t maxPerDay = 1;
+        for (std::int64_t count : perDay) {
+            confrontations += ScoreCalculator::pairs(count);
+            maxPerDay = std::max(maxPerDay, count);
+        }
+        // A day with c assignments needs c teams, and no team plays twice a day: at least
+        // max(maxPerDay, ceil(assignments / days)) teams.
+        const int minTeams = static_cast<int>(
+                std::max(maxPerDay, dayCount > 0 ? (assignmentCount + dayCount - 1) / dayCount
+                                                 : assignmentCount));
+        if (minTeams >= teamCount) return nullptr;
+        bool anyDrainable = false;
+        for (char ok : drainable) anyDrainable = anyDrainable || ok != 0;
+        if (!anyDrainable) return nullptr;
+
+        TeamCountTargets targets =
+                teamCountTargets(minTeams, teamCount, assignmentCount, confrontations);
+
+        std::vector<int> penaltyDays(teamCount, 0);
+        for (const UnavailabilityPenalty& penalty : schedule.unavailabilityPenalties) {
+            ++penaltyDays[penalty.team];
+        }
+
+        return std::make_unique<TeamCountMove>(context.days, std::move(targets.idealPenalty),
+                                               std::move(targets.order), std::move(drainable),
+                                               std::move(penaltyDays), std::move(assignmentsOfDay));
+    }
+
     TeamCountMove(const TeamDays* days, std::vector<double> idealPenalty,
                   std::vector<int> targetOrder, std::vector<char> drainable,
                   std::vector<int> penaltyDays, std::vector<std::vector<int>> assignmentsOfDay)
@@ -284,51 +342,6 @@ private:
     std::vector<std::pair<int, int>> touched_;  // (assignment, previous team)
     int drainSetSize_ = 0;
 };
-
-// nullptr when no reshape can help: every team is needed, or every team has a pinned assignment.
-inline std::unique_ptr<TeamCountMove> makeTeamCountMove(const TournamentSchedule& schedule,
-                                                        const TeamDays* days) {
-    const int teamCount = schedule.teamCount();
-    const int dayCount = schedule.dayCount();
-    const std::int64_t assignmentCount = static_cast<std::int64_t>(schedule.teamAssignments.size());
-
-    std::vector<std::int64_t> perDay(static_cast<std::size_t>(dayCount), 0);
-    std::vector<std::vector<int>> assignmentsOfDay(static_cast<std::size_t>(dayCount));
-    std::vector<char> drainable(teamCount, 1);
-    for (int i = 0; i < static_cast<int>(schedule.teamAssignments.size()); ++i) {
-        const TeamAssignment& assignment = schedule.teamAssignments[i];
-        ++perDay[assignment.day];
-        assignmentsOfDay[assignment.day].push_back(i);
-        if (assignment.pinned && assignment.team >= 0) drainable[assignment.team] = 0;
-    }
-    std::int64_t confrontations = 0;
-    std::int64_t maxPerDay = 1;
-    for (std::int64_t count : perDay) {
-        confrontations += ScoreCalculator::pairs(count);
-        maxPerDay = std::max(maxPerDay, count);
-    }
-    // A day with c assignments needs c teams, and no team plays twice a day: at least
-    // max(maxPerDay, ceil(assignments / days)) teams.
-    const int minTeams = static_cast<int>(
-            std::max(maxPerDay,
-                     dayCount > 0 ? (assignmentCount + dayCount - 1) / dayCount : assignmentCount));
-    if (minTeams >= teamCount) return nullptr;
-    bool anyDrainable = false;
-    for (char ok : drainable) anyDrainable = anyDrainable || ok != 0;
-    if (!anyDrainable) return nullptr;
-
-    TeamCountTargets targets =
-            teamCountTargets(minTeams, teamCount, assignmentCount, confrontations);
-
-    std::vector<int> penaltyDays(teamCount, 0);
-    for (const UnavailabilityPenalty& penalty : schedule.unavailabilityPenalties) {
-        ++penaltyDays[penalty.team];
-    }
-
-    return std::make_unique<TeamCountMove>(days, std::move(targets.idealPenalty),
-                                           std::move(targets.order), std::move(drainable),
-                                           std::move(penaltyDays), std::move(assignmentsOfDay));
-}
 
 }  // namespace ts
 

@@ -15,8 +15,6 @@
 #include "pdp/constraints.hpp"
 #include "pdp/move/custom/request_insertion.hpp"
 #include "pdp/move/custom/request_moves.hpp"
-#include "pdp/move/custom/pair_relocate_move.hpp"
-#include "pdp/move/custom/pair_exchange_move.hpp"
 #include "pdp/move/strategies/ruin_recreate/ruin/pair_ruin.hpp"
 #include "pdp/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
@@ -463,19 +461,11 @@ std::shared_ptr<const RequestGroups> checkPlan(const PdpRoutePlan& plan) {
     return groups;
 }
 
-// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
-// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
-// behind a switch of the Config. They read the plan only, so they work with any calculator.
+// The moves of the catalog (move/custom/*_move.hpp), the request moves, which share one workspace,
+// and the ruin of whole requests.
 void registerMoves(optimaru::Solver<PdpRoutePlan>& engine, const Solver::Config& config,
                    const PdpRoutePlan& plan, const std::shared_ptr<const RequestGroups>& groups) {
-    if (config.pair_moves) {
-        engine.add_move_operator(std::make_unique<PairRelocateMove>(
-                config.pair_repair_probability, config.pair_assignment_probability, groups));
-    }
-    if (config.pair_exchange_moves &&
-        static_cast<int>(plan.nodes.size()) >= config.pair_exchange_min_nodes) {
-        engine.add_move_operator(std::make_unique<PairExchangeMove>(groups));
-    }
+    optimaru::add_own_moves(engine, config, MoveContext{config, plan, groups});
     RequestMoveSettings moves;
     moves.ruinRecreate = config.request_ruin_recreate;
     moves.ruinMaxRequests = config.request_ruin_max_requests;

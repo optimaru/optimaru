@@ -8,13 +8,12 @@ namespace fab {
 // Lots missing for a batch tool's preferred minimum run. Per batch machine: max(0,
 // minimum_batch_size - size) for each group of assignments with the same family and batch id (the
 // start time when the id is missing or empty).
-struct MinBatchSizeCost final : ScheduleViewConstraint {
+struct MinBatchSizeCost final : ScheduleViewConstraint<MinBatchSizeCost, Per::Machine> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
-    static constexpr Term kTerm = Term::MinBatchSizeCost;
 
     explicit MinBatchSizeCost(double weight = kDefaultWeight)
-        : ScheduleViewConstraint("minBatchSizeCost", weight, kDefaultLevel, kTerm) {}
+        : ScheduleViewConstraint("minBatchSizeCost", weight, kDefaultLevel) {}
 
     static std::int64_t machineCost(const SemiconductorSchedule& schedule, int machine,
                                     const PlacementList& rows, std::vector<std::int64_t>* items) {

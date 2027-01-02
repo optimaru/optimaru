@@ -44,7 +44,7 @@ The solver decides one number per talk, `slot_room`: its timeslot and its room t
 
 ## Constraints
 
-37 constraints are on by default, 17 hard and 20 soft. Each keeps one total for the whole schedule, in minutes.
+Each default constraint keeps one total for the whole schedule, in minutes.
 
 | Constraint (Python name) | C++ component | Default level | Default weight | Raw cost (one global total; 0 = no violation; a reward is <= 0) |
 |---|---|---|---|---|
@@ -87,18 +87,18 @@ The solver decides one number per talk, `slot_room`: its timeslot and its room t
 | `language_diversity_cost` | `LanguageDiversityCost` | soft (reward) | 10 | sum of -(the timeslot's duration) for each pair of talks in the same timeslot with different languages |
 | `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per (timeslot, room) value: talks the reference plan put there that are now in another timeslot or room, or unscheduled ([Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
-- **Levels.** Each can be hard or soft (`level=`), except the three `*_diversity_cost` rewards, which stay soft: `level="hard"` raises `ValueError`. There is no medium level.
+- **Levels.** Each can be hard or soft (`level=`), except the `*_diversity_cost` rewards, which stay soft: `level="hard"` raises `ValueError`. There is no medium level.
 - `audience_type_diversity_cost` rewards talks in one timeslot that **share** an audience type, despite its name.
 - `disruption_cost` counts talks, not minutes: give it a weight in minutes.
 - `talk_type_incompatibility_cost` is what keeps a talk in the timeslots and rooms that allow its type. If you leave it out, nothing does.
 
-Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). Here every constraint has one total, so the knobs shape that total.
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). Here the default constraints have one total each, so the knobs shape that total.
 
 ```python
 from optimaru.conference_scheduling.constraints import ContentConflictCost, get_constraints
 
 cs.solve(schedule, constraints=[
-    *get_constraints(),                                   # the 37 defaults
+    *get_constraints(),                                   # the defaults
     ContentConflictCost(weight=1, exponent=2, offset=60), # + (content-conflict minutes beyond 60)^2
 ])
 ```
@@ -142,10 +142,12 @@ print(restart.score)
 | File | What it holds |
 |---|---|
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: the value is `slot_room`) |
-| `score/constraint/` | one component per constraint; `constraints.hpp` assembles the default set |
-| `score/calculation/score_calculator.cpp` | the full recompute (`Breakdown`, one member per constraint), the reference the components are checked against |
-| `score/calculation/tallies.cpp` | the same totals kept current for the talk that moves; the components read them |
-| `solver.cpp` | the engine setup. Register a move or a ruin of your own on the engine there. `construction.difficulty` sets the order of the start |
+| `score/constraint/` | one component per constraint; `common.hpp` has the shared base |
+| `constraints.hpp` | the default set, `defaultConstraints()`, made from the files of `score/constraint/` |
+| `score/calculation/score_calculator.cpp` | the input checks, and the score of a finished schedule built from nothing |
+| `score/calculation/tallies.cpp` | the raw totals of the default constraints, kept current for the talk that moves; the components read them |
+| `move/custom/` | the place for a move of your own, one per file ([Adding a move](../../adding-a-move.md)). The build registers it and gives it a switch in `custom_moves` |
+| `solver.cpp` | the engine setup; register a ruin of your own on the engine there. `construction.difficulty` sets the order of the start |
 
 Build and test:
 

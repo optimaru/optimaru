@@ -12,8 +12,8 @@
 
 namespace bs {
 
-// Bases of the eight constraints. A unit is a candidate box and its members are the parcels that
-// ship in it; a box without parcels costs 0. The two constraints on the number of boxes in use are
+// Bases of the constraints. A unit is a candidate box and its members are the parcels that
+// ship in it; a box without parcels costs 0. The constraints on the number of boxes in use are
 // globals with one total.
 //
 // Every component needs ScoreCalculator::prepare(problem) to have run.
@@ -52,7 +52,7 @@ struct PerParcelConstraint : BsUnitConstraint {
     }
 };
 
-// Base of the two globals: the number of boxes in use, kept from joins and leaves. A box is in use
+// Base of the globals: the number of boxes in use, kept from joins and leaves. A box is in use
 // while a parcel ships in it; a required one always is.
 struct BoxTypeCount : BsGlobalConstraint {
     using BsGlobalConstraint::BsGlobalConstraint;

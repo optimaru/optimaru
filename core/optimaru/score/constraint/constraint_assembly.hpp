@@ -10,10 +10,12 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 #include "optimaru/score/calculation/decomposed_objective.hpp"
+#include "optimaru/utils/type_list.hpp"
 
 namespace optimaru {
 
@@ -530,6 +532,37 @@ private:
     std::vector<std::unique_ptr<Unit>> units_;
     std::vector<std::unique_ptr<Global>> globals_;
 };
+
+namespace detail {
+
+template <typename Component, typename = void>
+struct InDefaults : std::true_type {};
+template <typename Component>
+struct InDefaults<Component, std::void_t<decltype(Component::kInDefaults)>>
+    : std::bool_constant<Component::kInDefaults> {};
+
+}  // namespace detail
+
+// One instance of every component of a TypeList (scripts/catalog.py writes a use case's).
+template <typename Assembly, typename Components>
+Assembly assembly_of() {
+    Assembly assembly;
+    Components::for_each(
+            [&](auto tag) { assembly.template emplace<typename decltype(tag)::type>(); });
+    return assembly;
+}
+
+// The same without the components that say `static constexpr bool kInDefaults = false`: a solve
+// scores those only when they are picked.
+template <typename Assembly, typename Components>
+Assembly default_assembly_of() {
+    Assembly assembly;
+    Components::for_each([&](auto tag) {
+        using Component = typename decltype(tag)::type;
+        if constexpr (detail::InDefaults<Component>::value) assembly.template emplace<Component>();
+    });
+    return assembly;
+}
 
 // The catalog of a domain that can build more constraints than it scores by default (others report
 // `defaultConstraints().info()`):

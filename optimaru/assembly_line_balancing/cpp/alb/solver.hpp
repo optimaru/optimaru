@@ -1,9 +1,13 @@
 #ifndef ALB_SOLVER_HPP
 #define ALB_SOLVER_HPP
 
+#include <memory>
 #include <utility>
+#include <vector>
 
+#include "alb/catalog/moves.hpp"
 #include "alb/model/domain.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver_config.hpp"
@@ -11,7 +15,7 @@
 namespace alb {
 
 // Solves an assembly line with optimaru::Solver: the default constraints, a first-fit construction
-// (construction.hpp) and the moves below.
+// (construction.hpp), the engine's small moves and the moves of move/custom/.
 class Solver {
 public:
     // Shared settings: optimaru/solver_config.hpp. history_length 0 = clamp(8 * task count, 400,
@@ -33,13 +37,14 @@ public:
         // Weight of the best-improvement descent; ~2 * station count evaluations each. 0 = off.
         double descent_weight = 0.0;
 
-        // The share of the steps left by the built-in strategies that CloseStationMove and the
-        // small moves (change, swap) divide equally; the small moves have the rest too. 1:
-        // CloseStationMove is drawn on half of those steps.
+        // The share of the steps left by the built-in strategies that the moves of move/custom/ and
+        // the small moves (change, swap) divide equally; the small moves have the rest too. 1:
+        // CloseStationMove alone is drawn on half of those steps.
         double custom_move_probability = 1.0;
 
-        // CloseStationMove: empty one used station in a single move.
-        bool close_station_moves = true;
+        // The moves of move/custom/, each with its own switch:
+        // own_moves.on<CloseStationMove>() = false.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
     };
 
     Solver() = default;
@@ -60,6 +65,14 @@ public:
 
 private:
     Config config_;
+};
+
+// What a move's `from(context)` can read (optimaru/move/custom/own_moves.hpp).
+struct MoveContext {
+    const Solver::Config& config;
+    const AssemblyLineBalancingProblem& problem;
+    // Every task's rank in topological order.
+    const std::shared_ptr<const std::vector<int>>& rank;
 };
 
 }  // namespace alb

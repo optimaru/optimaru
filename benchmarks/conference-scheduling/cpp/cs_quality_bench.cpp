@@ -19,6 +19,7 @@
 //   maxRuinCount= decay= segments= asMove= asMoveMaxRuin= descent= hot=
 
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -29,6 +30,7 @@
 #include <string>
 #include <vector>
 
+#include "cs/constraints.hpp"
 #include "cs/model/domain.hpp"
 #include "cs/score/calculation/score_calculator.hpp"
 #include "cs/solver.hpp"
@@ -186,54 +188,21 @@ ConferenceSchedule loadConference(const std::string& path) {
     return c;
 }
 
-void printBreakdown(const Breakdown& b) {
-    struct Row {
-        const char* name;
-        std::int64_t units;
-    };
-    const Row rows[] = {
-            {"H.talkTypeIncompatibilityCost", b.talkTypeIncompatibilityCost},
-            {"H.roomUnavailabilityCost", b.roomUnavailabilityCost},
-            {"H.roomConflictCost", b.roomConflictCost},
-            {"H.speakerUnavailabilityCost", b.speakerUnavailabilityCost},
-            {"H.speakerConflictCost", b.speakerConflictCost},
-            {"H.talkPrerequisiteTalksCost", b.talkPrerequisiteTalksCost},
-            {"H.talkMutuallyExclusiveTalksTagsCost", b.talkMutuallyExclusiveTalksTagsCost},
-            {"H.consecutiveTalksPauseCost", b.consecutiveTalksPauseCost},
-            {"H.crowdControlRiskCost", b.crowdControlRiskCost},
-            {"H.speakerRequiredTimeslotTagsCost", b.speakerRequiredTimeslotTagsCost},
-            {"H.speakerProhibitedTimeslotTagsCost", b.speakerProhibitedTimeslotTagsCost},
-            {"H.talkRequiredTimeslotTagsCost", b.talkRequiredTimeslotTagsCost},
-            {"H.talkProhibitedTimeslotTagsCost", b.talkProhibitedTimeslotTagsCost},
-            {"H.speakerRequiredRoomTagsCost", b.speakerRequiredRoomTagsCost},
-            {"H.speakerProhibitedRoomTagsCost", b.speakerProhibitedRoomTagsCost},
-            {"H.talkRequiredRoomTagsCost", b.talkRequiredRoomTagsCost},
-            {"H.talkProhibitedRoomTagsCost", b.talkProhibitedRoomTagsCost},
-            {"S.themeTrackConflictCost", b.themeTrackConflictCost},
-            {"S.themeTrackRoomChangeCost", b.themeTrackRoomChangeCost},
-            {"S.sectorConflictCost", b.sectorConflictCost},
-            {"S.audienceTypeThemeTrackConflictCost", b.audienceTypeThemeTrackConflictCost},
-            {"S.contentAudienceLevelFlowViolationCost", b.contentAudienceLevelFlowViolationCost},
-            {"S.contentConflictCost", b.contentConflictCost},
-            {"S.differentDayTalksCost", b.differentDayTalksCost},
-            {"S.popularTalksRoomSizeCost", b.popularTalksRoomSizeCost},
-            {"S.speakerPreferredTimeslotTagsCost", b.speakerPreferredTimeslotTagsCost},
-            {"S.speakerUndesiredTimeslotTagsCost", b.speakerUndesiredTimeslotTagsCost},
-            {"S.talkPreferredTimeslotTagsCost", b.talkPreferredTimeslotTagsCost},
-            {"S.talkUndesiredTimeslotTagsCost", b.talkUndesiredTimeslotTagsCost},
-            {"S.speakerPreferredRoomTagsCost", b.speakerPreferredRoomTagsCost},
-            {"S.speakerUndesiredRoomTagsCost", b.speakerUndesiredRoomTagsCost},
-            {"S.talkPreferredRoomTagsCost", b.talkPreferredRoomTagsCost},
-            {"S.talkUndesiredRoomTagsCost", b.talkUndesiredRoomTagsCost},
-            {"S.speakerMakespanCost", b.speakerMakespanCost},
-            {"R.audienceTypeDiversityCost", b.audienceTypeDiversityCost},
-            {"R.audienceLevelDiversityCost", b.audienceLevelDiversityCost},
-            {"R.languageDiversityCost", b.languageDiversityCost},
-    };
-    for (const Row& row : rows) {
-        if (row.units != 0)
-            std::printf("CS_BENCH breakdown %s units=%lld\n", row.name,
-                        static_cast<long long>(row.units));
+// The raw cost of every constraint that is not 0, as H. (hard), S. (soft) or R. (reward).
+void printBreakdown(ConferenceSchedule& conference) {
+    ScoreCalculator::prepare(conference);
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(conference);
+    for (const auto& entry : calculator.constraint_costs()) {
+        double units = 0.0;
+        for (double cost : entry.unit_costs) units += cost;
+        if (units != 0.0)
+            std::printf("CS_BENCH breakdown %c.%s units=%.0f\n",
+                        entry.reward    ? 'R'
+                        : entry.is_hard ? 'H'
+                                        : 'S',
+                        entry.name.c_str(), std::fabs(units));
     }
 }
 
@@ -257,8 +226,7 @@ int run(int argc, char** argv) {
             Talk& talk = conference.talks[i];
             if (!talk.pinned) talk.slotRoom = (7 * i) % conference.slotRoomCount();
         }
-        const Breakdown fixed = ScoreCalculator::computeBreakdown(conference);
-        printBreakdown(fixed);
+        printBreakdown(conference);
         const Score score = ScoreCalculator::score(conference);
         std::printf("CS_BENCH_CROSSCHECK hard=%lld soft=%.0f\n", static_cast<long long>(score.hard),
                     score.soft);
@@ -349,8 +317,7 @@ int run(int argc, char** argv) {
 
     const double movesPerSec =
             lastMs > 0 ? 1000.0 * static_cast<double>(lastStep) / static_cast<double>(lastMs) : 0.0;
-    Breakdown breakdown = ScoreCalculator::computeBreakdown(conference);
-    printBreakdown(breakdown);
+    printBreakdown(conference);
     std::printf(
             "CS_BENCH_FINAL hard=%lld soft=%.0f feasible=%s "
             "first_feasible_ms=%lld moves_per_sec=%.0f\n",

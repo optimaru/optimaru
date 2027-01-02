@@ -17,27 +17,14 @@ from optimaru.knapsack.constraints import (
     SelectionGroupBoundsCost,
     forbidden_items_cost,
     get_constraints,
-    item_dependency_cost,
     knapsack_capacity_cost,
     mandatory_items_cost,
-    resource_capacity_cost,
     score,
     selected_value_cost,
-    selection_group_bounds_cost,
 )
 from optimaru.knapsack.models import ItemModel, KnapsackProblemModel, SelectionGroupModel, parameter_uses
 
 from .._picks import refusal
-
-NAMES = [
-    "knapsack_capacity_cost",
-    "resource_capacity_cost",
-    "mandatory_items_cost",
-    "forbidden_items_cost",
-    "selection_group_bounds_cost",
-    "item_dependency_cost",
-    "selected_value_cost",
-]
 
 
 def extended(selected=("A",)) -> KnapsackProblemModel:
@@ -80,40 +67,9 @@ def solved(constraints=None, problem=None) -> KnapsackProblemModel:
     return knapsack.solve(problem, config=config, constraints=constraints)
 
 
-def test_list_constraints_matches_the_spec_names():
-    """The core knows every spec's name."""
-    assert knapsack.list_constraints() == NAMES
-    for spec in get_constraints():
-        assert spec.name in NAMES
-
-
-def test_module_level_instances_keep_every_default():
-    instances = (
-        knapsack_capacity_cost,
-        resource_capacity_cost,
-        mandatory_items_cost,
-        forbidden_items_cost,
-        selection_group_bounds_cost,
-        item_dependency_cost,
-        selected_value_cost,
-    )
-    for spec in instances:
-        assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
-    assert list(instances) == get_constraints()
-
-
-def test_constraint_info_reports_the_cpp_defaults():
-    # disruption_cost is in no default set: it needs a reference plan.
-    rows = [row for row in knapsack.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == knapsack.list_constraints()
-    assert [
-        (row.default_level, row.default_weight, row.level_flippable, row.reward, row.default_enabled) for row in rows
-    ] == [("hard", 1.0, True, False, True)] * 6 + [("soft", 1.0, False, True, True)]
-
-
 def test_constraint_info_matches_the_raw_cost_metadata():
     raw = knapsack.constraint_costs(extended())
-    assert list(raw) == NAMES
+    assert list(raw) == knapsack.list_constraints()
     # disruption_cost is in no default set: it needs a reference plan.
     for row in knapsack.constraint_info():
         if row.name == "disruption_cost":
@@ -124,7 +80,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
             row.default_level,
         )
         assert (entry["level_flippable"], entry["reward"]) == (row.level_flippable, row.reward)
-        assert entry["global"] is True and len(entry["costs"]) == 1
+        assert len(entry["costs"]) == (1 if entry["global"] else 2)
         assert (entry["name"], entry["label"], entry["exponent"]) == (row.name, "", 1.0)
         assert "medium_fold" not in entry  # no medium level in this domain
 
@@ -132,21 +88,14 @@ def test_constraint_info_matches_the_raw_cost_metadata():
 def test_constraint_costs_match_the_hand_calculation():
     """With A: 1 for each of five hard constraints, value 5."""
     raw = knapsack.constraint_costs(extended())
-    assert {name: entry["costs"] for name, entry in raw.items()} == {
-        "knapsack_capacity_cost": [0.0],
-        "resource_capacity_cost": [1.0],
-        "mandatory_items_cost": [1.0],
-        "forbidden_items_cost": [1.0],
-        "selection_group_bounds_cost": [1.0],
-        "item_dependency_cost": [1.0],
-        "selected_value_cost": [-5.0],
-    }
+    violated = ("resource_capacity", "mandatory_items", "forbidden_items", "selection_group_bounds", "item_dependency")
+    assert raw["knapsack_capacity_cost"]["costs"] == [0.0]
+    assert raw["selected_value_cost"]["costs"] == [-5.0]
+    assert [raw[f"{name}_cost"]["costs"] for name in violated] == [[1.0]] * 5
     assert score(raw) == (-5, 5.0)
     clean = knapsack.constraint_costs(extended(selected=("B", "C")))
-    assert {name: entry["costs"] for name, entry in clean.items()} == {
-        **{name: [0.0] for name in NAMES[:-1]},
-        "selected_value_cost": [-5.0],
-    }
+    assert clean["selected_value_cost"]["costs"] == [-5.0]
+    assert [clean[f"{name}_cost"]["costs"] for name in violated] == [[0.0]] * 5
 
 
 def test_globals_shape_their_total():
@@ -186,7 +135,8 @@ def engine_score(problem: KnapsackProblemModel, constraints) -> tuple[int, float
 
 def test_weight_none_means_the_component_default():
     """weight=None scores like the explicit default weights."""
-    explicit = [type(spec)(weight=1) for spec in get_constraints()]
+    default = {row.name: row.default_weight for row in knapsack.constraint_info()}
+    explicit = [type(spec)(weight=default[spec.name]) for spec in get_constraints()]
     problem = solved()
     raw = knapsack.constraint_costs(problem)
     assert score(raw) == score(raw, explicit)

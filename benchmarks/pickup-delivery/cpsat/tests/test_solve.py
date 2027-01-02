@@ -36,10 +36,8 @@ from optimaru.pickup_delivery.models import (
 from pickup_delivery_cpsat.model import catalog, solve_request
 from pickup_delivery_cpsat.model.constraints import REGISTRY
 
-# Engine constraints the CP-SAT reference has no plugin for.
+# On by default in the engine, without a plugin here.
 ENGINE_ONLY = {
-    "enclosing_circle_radius_cost",
-    "squared_order_age_cost",
     "pinned_stops_cost",
     "required_vehicle_cost",
     "request_group_cost",  # optimaru 0.4.2
@@ -79,10 +77,11 @@ def test_cpsat_defaults_are_the_engine_defaults() -> None:
     """Every plugin reads its defaults off the engine's constraint_info() row."""
     engine = {row.name: row for row in domain.constraint_info()}
     entries = catalog()
-    # list_constraints() order, minus the engine-only constraints.
-    assert [entry["name"] for entry in entries] == [
-        name for name in domain.list_constraints() if name not in ENGINE_ONLY
-    ]
+    names = {entry["name"] for entry in entries}
+    available = domain.list_constraints()
+    assert names <= set(available)
+    on_by_default = {name for name in available if engine[name].default_enabled}
+    assert on_by_default - names <= ENGINE_ONLY
     for entry in entries:
         row = engine[entry["name"]]
         assert entry["default_level"] == row.default_level

@@ -14,6 +14,15 @@ namespace es {
 struct LocationImbalanceCost final : EsGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr bool kInDefaults = false;
+
+    template <typename Params>
+    static std::unique_ptr<LocationImbalanceCost> from(const Params& params) {
+        return std::make_unique<LocationImbalanceCost>(
+                kDefaultWeight, params.get("location", std::string()),
+                params.get("worker_skill", std::string()), params.get("metric", std::string("ssd")),
+                params.get("tolerance", 0), params.get("off_target_days", std::vector<int>{}));
+    }
 
     explicit LocationImbalanceCost(double weight = kDefaultWeight, std::string location = {},
                                    std::string workerSkill = {}, std::string metric = "ssd",

@@ -20,10 +20,7 @@ namespace bp {
 //         .drop("colorConflictCost")
 //         .into(calc);
 inline ConstraintAssembly defaultConstraints() {
-    ConstraintAssembly assembly;
-    CatalogConstraints::for_each(
-            [&](auto tag) { assembly.emplace<typename decltype(tag)::type>(); });
-    return assembly;
+    return optimaru::default_assembly_of<ConstraintAssembly, CatalogConstraints>();
 }
 
 inline void addDefaultConstraints(DecomposedCalculator& calculator) {

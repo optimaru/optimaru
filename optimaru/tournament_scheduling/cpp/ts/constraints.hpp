@@ -1,15 +1,12 @@
 #ifndef TS_CONSTRAINTS_HPP
 #define TS_CONSTRAINTS_HPP
 
-// All constraint components. Each has its own file under score/constraint/, named after its struct;
-// what they share is in common.hpp. To add one: a file, an include here and, for the default set, a
-// line in defaultConstraints() below.
+// The default constraints: one component per *_cost.hpp below score/constraint/, in the order of
+// the file names. To add one, add a file: scripts/catalog.py writes the list at every build. What
+// the components share is in common.hpp.
 
-#include "ts/score/constraint/assignment_count_imbalance_cost.hpp"
+#include "ts/catalog/constraints.hpp"
 #include "ts/score/constraint/common.hpp"
-#include "ts/score/constraint/confrontation_count_imbalance_cost.hpp"
-#include "ts/score/constraint/team_conflict_cost.hpp"
-#include "ts/score/constraint/team_unavailability_cost.hpp"
 
 namespace ts {
 
@@ -22,12 +19,7 @@ namespace ts {
 //         .drop("assignmentCountImbalanceCost")
 //         .into(calc);
 inline ConstraintAssembly defaultConstraints() {
-    ConstraintAssembly assembly;
-    assembly.emplace<TeamConflictCost>();
-    assembly.emplace<TeamUnavailabilityCost>();
-    assembly.emplace<AssignmentCountImbalanceCost>();
-    assembly.emplace<ConfrontationCountImbalanceCost>();
-    return assembly;
+    return optimaru::default_assembly_of<ConstraintAssembly, CatalogConstraints>();
 }
 
 inline void addDefaultConstraints(DecomposedCalculator& calculator) {

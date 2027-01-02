@@ -35,75 +35,15 @@ from .._enterprise_constraint import EnterpriseConstraint as EnterpriseConstrain
 from .._enterprise_constraint import enterprise_constraints as _enterprise_constraints
 from .._scoring import Score, score_costs
 
-# In definition order, the order of the reference docs.
-# isort: off
-from ._constraints.non_renewable_resource_capacity_cost import NonRenewableResourceCapacityCost
-from ._constraints.renewable_resource_capacity_cost import RenewableResourceCapacityCost
-from ._constraints.project_delay_cost import ProjectDelayCost
-from ._constraints.makespan_cost import MakespanCost
-from ._constraints.disruption_cost import DisruptionCost
-from ._constraints.resource_leveling_cost import ResourceLevelingCost
-from ._constraints.project_deadline_cost import ProjectDeadlineCost
-from ._constraints.weighted_project_delay_cost import WeightedProjectDelayCost
-from ._constraints.job_time_window_cost import JobTimeWindowCost
-# isort: on
+# Every spec class and its ready-made instance (``non_renewable_resource_capacity_cost`` is ``NonRenewableResourceCapacityCost()``), one per file of
+# _constraints/. scripts/catalog.py writes the list.
+from . import _catalog
+from ._catalog import *  # noqa: F403
 
 adopt_spec_classes(globals())
 
-__all__ = [
-    "Constraint",
-    "DisruptionCost",
-    "JobTimeWindowCost",
-    "Level",
-    "MakespanCost",
-    "NonRenewableResourceCapacityCost",
-    "ProjectDeadlineCost",
-    "ProjectDelayCost",
-    "RenewableResourceCapacityCost",
-    "ResourceLevelingCost",
-    "Score",
-    "WeightedProjectDelayCost",
-    "disruption_cost",
-    "enterprise_constraints",
-    "get_constraints",
-    "job_time_window_cost",
-    "makespan_cost",
-    "non_renewable_resource_capacity_cost",
-    "project_deadline_cost",
-    "project_delay_cost",
-    "renewable_resource_capacity_cost",
-    "resource_leveling_cost",
-    "score",
-    "weighted_project_delay_cost",
-]
-
-
-#: Ready-made default instances (``makespan_cost`` is ``MakespanCost()``).
-non_renewable_resource_capacity_cost = NonRenewableResourceCapacityCost()
-renewable_resource_capacity_cost = RenewableResourceCapacityCost()
-project_delay_cost = ProjectDelayCost()
-makespan_cost = MakespanCost()
-
-#: In no default set: it needs a reference plan.
-disruption_cost = DisruptionCost()
-
-#: The default set, in the order of `pjs.list_constraints()`.
-_DEFAULTS = (
-    non_renewable_resource_capacity_cost,
-    renewable_resource_capacity_cost,
-    project_delay_cost,
-    makespan_cost,
-)
-
-
-# The Enterprise edition's constraints, solved on the optimaru API. This engine checks their parameters and
-# raises optimaru.EnterpriseOnlyError when asked to score one.
-
-
-resource_leveling_cost = ResourceLevelingCost()
-project_deadline_cost = ProjectDeadlineCost()
-weighted_project_delay_cost = WeightedProjectDelayCost()
-job_time_window_cost = JobTimeWindowCost()
+__all__ = ["Constraint", "Level", "Score", "enterprise_constraints", "get_constraints", "score"]
+__all__ += _catalog.__all__
 
 
 def enterprise_constraints() -> list[Constraint]:
@@ -122,7 +62,7 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
 
         get_constraints([RenewableResourceCapacityCost(), MakespanCost(weight=10)])
     """
-    return select(constraints, _DEFAULTS)
+    return select(constraints, _catalog.DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:

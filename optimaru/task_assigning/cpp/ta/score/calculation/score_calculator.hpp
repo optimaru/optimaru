@@ -2,28 +2,25 @@
 #define TA_SCORE_CALCULATION_SCORE_CALCULATOR_HPP
 
 #include "ta/model/domain.hpp"
-#include "optimaru/score/score.hpp"
+#include "optimaru/score/calculation/decomposed_objective.hpp"
 
 namespace ta {
 
-// The full recompute: calculate_score, the final score of a default solve, and what the tests check
-// the default assembly against. The search never calls it.
+// The four levels as the calculator keeps them. Decoding the folded engine score would turn a
+// medium total of 10^9 or more into hard units. soft1 is the whole kMakespanUnit units of the
+// squaredMakespanCost picks on soft, soft2 the rest of the level. A division of the total by 10^7
+// would move one unit into soft1 when the end times reach 10^7. soft1 * 10^7 + soft2 is always the
+// soft level.
+Score levelScoreOf(const optimaru::DecomposedObjective<TaskAssigningSolution>& calculator);
+
 class ScoreCalculator {
 public:
     // Sets every task's employee and startTime from the task lists. Call it after the lists change,
     // before reading these fields.
     static void updateShadowVariables(TaskAssigningSolution& solution);
 
-    // Sets the derived fields and solution.score, at the default weights:
-    //
-    //   hard   missing skills per task
-    //   soft0  1 per unassigned task
-    //   soft1  squared end time per employee
-    //   soft2  end time x 4 (critical) / x 2 (major) / x 1 (minor)
+    // Sets the derived fields and solution.score: the default constraints, scored from nothing.
     static Score score(TaskAssigningSolution& solution);
-
-    // The same as the engine's score type (ta/model/domain.hpp).
-    static optimaru::Score calculateEngineScore(TaskAssigningSolution& solution);
 };
 
 }  // namespace ta

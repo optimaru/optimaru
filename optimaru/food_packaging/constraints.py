@@ -35,57 +35,15 @@ from .._constraint import Constraint, Level, adopt_spec_classes, select
 from .._constraint import ListDisruption as ListDisruption
 from .._scoring import Score, score_costs
 
-# In definition order, the order of the reference docs.
-# isort: off
-from ._constraints.max_end_time_cost import MaxEndTimeCost
-from ._constraints.after_ideal_end_time_cost import AfterIdealEndTimeCost
-from ._constraints.squared_makespan_cost import SquaredMakespanCost
-from ._constraints.operator_cleaning_conflict_cost import OperatorCleaningConflictCost
-from ._constraints.unassigned_jobs_cost import UnassignedJobsCost
-from ._constraints.disruption_cost import DisruptionCost
-# isort: on
+# Every spec class and its ready-made instance (``max_end_time_cost`` is ``MaxEndTimeCost()``), one per file of
+# _constraints/. scripts/catalog.py writes the list.
+from . import _catalog
+from ._catalog import *  # noqa: F403
 
 adopt_spec_classes(globals())
 
-__all__ = [
-    "AfterIdealEndTimeCost",
-    "Constraint",
-    "DisruptionCost",
-    "Level",
-    "MaxEndTimeCost",
-    "OperatorCleaningConflictCost",
-    "Score",
-    "SquaredMakespanCost",
-    "UnassignedJobsCost",
-    "after_ideal_end_time_cost",
-    "disruption_cost",
-    "get_constraints",
-    "max_end_time_cost",
-    "operator_cleaning_conflict_cost",
-    "score",
-    "squared_makespan_cost",
-    "unassigned_jobs_cost",
-]
-
-
-#: Ready-made default instances (``max_end_time_cost`` is ``MaxEndTimeCost()``).
-max_end_time_cost = MaxEndTimeCost()
-after_ideal_end_time_cost = AfterIdealEndTimeCost()
-squared_makespan_cost = SquaredMakespanCost()
-operator_cleaning_conflict_cost = OperatorCleaningConflictCost()
-unassigned_jobs_cost = UnassignedJobsCost()
-
-#: The default set, in the order of `fp.list_constraints()`. disruption_cost is not in it: it needs a reference
-#: plan.
-disruption_cost = DisruptionCost()
-
-_DEFAULTS = (
-    max_end_time_cost,
-    after_ideal_end_time_cost,
-    squared_makespan_cost,
-    operator_cleaning_conflict_cost,
-    unassigned_jobs_cost,
-)
+__all__ = ["Constraint", "Level", "Score", "get_constraints", "score"]
+__all__ += _catalog.__all__
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
@@ -95,7 +53,7 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
 
         get_constraints([MaxEndTimeCost(), SquaredMakespanCost(weight=10)])
     """
-    return select(constraints, _DEFAULTS)
+    return select(constraints, _catalog.DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:

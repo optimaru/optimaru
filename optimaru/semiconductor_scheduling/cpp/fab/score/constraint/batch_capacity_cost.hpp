@@ -7,13 +7,12 @@ namespace fab {
 
 // Time a batch tool runs more lots than it holds. Per batch machine: the time-integrated excess of
 // its assignments over the batch capacity.
-struct BatchCapacityCost final : ScheduleViewConstraint {
+struct BatchCapacityCost final : ScheduleViewConstraint<BatchCapacityCost, Per::Machine> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
-    static constexpr Term kTerm = Term::BatchCapacityCost;
 
     explicit BatchCapacityCost(double weight = kDefaultWeight)
-        : ScheduleViewConstraint("batchCapacityCost", weight, kDefaultLevel, kTerm) {}
+        : ScheduleViewConstraint("batchCapacityCost", weight, kDefaultLevel) {}
 
     static std::int64_t machineCost(const SemiconductorSchedule& schedule, int machine,
                                     const PlacementList& rows, std::vector<std::int64_t>* items) {

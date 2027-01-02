@@ -351,7 +351,7 @@ class NonPreferredPeriodCost(domain.NonPreferredPeriodCost, _Penalty):
         return objective._period_preference_units(variables, avoided=False)
 
 
-#: Every registered constraint, in the engine's list_constraints() order (the default assembly order).
+#: Every registered constraint.
 CONSTRAINT_TYPES: tuple[type[_EnginePlugin], ...] = (
     UnassignedLessonsCost,
     ClassConflictCost,

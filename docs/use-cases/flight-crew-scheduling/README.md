@@ -105,9 +105,11 @@ again = fc.solve(fc.with_initial_solution(problem, result), time_limit_seconds=5
 | File | What it holds |
 |---|---|
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: a seat's value is an employee) |
-| `score/constraint/` | one component per constraint, and in `common.hpp` the itineraries four of them share; `constraints.hpp` assembles the default set |
-| `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
-| `solver.cpp` | the engine setup; register a move or a ruin of your own on the engine there. `engineConfig.construction.difficulty` orders the seats for the start |
+| `score/constraint/` | one component per constraint; `common.hpp` has the bases, and the itineraries some of them share |
+| `constraints.hpp` | the default set, `defaultConstraints()`, made from the files of `score/constraint/` |
+| `score/calculation/score_calculator.cpp` | the input checks, and the score of a finished schedule built from nothing |
+| `move/custom/` | the place for a move of your own, one per file ([Adding a move](../../adding-a-move.md)). The build registers it and gives it a switch in `custom_moves` |
+| `solver.cpp` | the engine setup; register a ruin of your own on the engine there. `engineConfig.construction.difficulty` orders the seats for the start |
 
 Build and test:
 

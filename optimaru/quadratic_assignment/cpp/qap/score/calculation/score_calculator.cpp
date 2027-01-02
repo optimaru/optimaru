@@ -9,37 +9,12 @@
 #include <string>
 #include <vector>
 
-#include "qap/score/constraint/assignment_cost.hpp"
-#include "qap/score/constraint/flow_distance_cost.hpp"
-#include "qap/score/constraint/forbidden_assignments_cost.hpp"
-#include "qap/score/constraint/location_capacity_cost.hpp"
-#include "qap/score/constraint/pinned_assignments_cost.hpp"
+#include "qap/constraints.hpp"
 #include "optimaru/utils/unique_ids.hpp"
 
 namespace qap {
 
 namespace {
-
-// The components' own default weights. They are integral, so the score is computed exactly, in
-// int64.
-constexpr auto kPinnedWeight = static_cast<std::int64_t>(PinnedAssignmentsCost::kDefaultWeight);
-constexpr auto kForbiddenWeight =
-        static_cast<std::int64_t>(ForbiddenAssignmentsCost::kDefaultWeight);
-constexpr auto kCapacityWeight = static_cast<std::int64_t>(LocationCapacityCost::kDefaultWeight);
-constexpr auto kAssignmentWeight = static_cast<std::int64_t>(AssignmentCost::kDefaultWeight);
-constexpr auto kFlowWeight = static_cast<std::int64_t>(FlowDistanceCost::kDefaultWeight);
-static_assert(kPinnedWeight == PinnedAssignmentsCost::kDefaultWeight &&
-                      kForbiddenWeight == ForbiddenAssignmentsCost::kDefaultWeight &&
-                      kCapacityWeight == LocationCapacityCost::kDefaultWeight &&
-                      kAssignmentWeight == AssignmentCost::kDefaultWeight &&
-                      kFlowWeight == FlowDistanceCost::kDefaultWeight,
-              "the full recompute assumes integral default weights");
-static_assert(PinnedAssignmentsCost::kDefaultLevel == optimaru::Level::Hard &&
-                      ForbiddenAssignmentsCost::kDefaultLevel == optimaru::Level::Hard &&
-                      LocationCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
-                      AssignmentCost::kDefaultLevel == optimaru::Level::Soft &&
-                      FlowDistanceCost::kDefaultLevel == optimaru::Level::Soft,
-              "the full recompute assumes the default levels");
 
 void requireSquare(const std::vector<std::vector<std::int64_t>>& matrix, int n, const char* what) {
     if (static_cast<int>(matrix.size()) != n) {
@@ -189,44 +164,13 @@ void ScoreCalculator::prepare(QuadraticAssignmentProblem& problem) {
     problem.prepared = true;
 }
 
-ScoreCalculator::RawCosts ScoreCalculator::rawCosts(QuadraticAssignmentProblem& problem) {
-    prepare(problem);
-    const int n = problem.n;
-    RawCosts raw;
-
-    for (int l : problem.fixedLocations) {
-        if (problem.facilities[problem.fixedFacilityOf[l]].location != l)
-            ++raw.pinnedAssignmentsCost;
-    }
-
-    std::vector<std::int64_t> load(static_cast<std::size_t>(n), 0);
-    for (int f = 0; f < n; ++f) {
-        const int l = problem.facilities[f].location;
-        if (l < 0) continue;  // unassigned: contributes nothing
-        if (problem.isForbidden(f, l)) ++raw.forbiddenAssignmentsCost;
-        load[l] += problem.demandOf[f];
-        raw.assignmentCost += problem.directCostOf(f, l);
-        for (int g = 0; g < n; ++g) {
-            const int m = problem.facilities[g].location;
-            if (m >= 0) raw.flowDistanceCost += problem.flowOf(f, g) * problem.distanceOf(l, m);
-        }
-    }
-    for (int l : problem.capacitatedLocations)
-        raw.locationCapacityCost += std::max<std::int64_t>(0, load[l] - problem.capacityOf[l]);
-    return raw;
-}
-
 Score ScoreCalculator::score(QuadraticAssignmentProblem& problem) {
-    const RawCosts raw = rawCosts(problem);
-    Score score;
-    score.hard = -(kPinnedWeight * raw.pinnedAssignmentsCost +
-                   kForbiddenWeight * raw.forbiddenAssignmentsCost +
-                   kCapacityWeight * raw.locationCapacityCost);
-    // Negated as an integer, so that 0 stays 0 and not -0.
-    score.soft = static_cast<double>(
-            -(kAssignmentWeight * raw.assignmentCost + kFlowWeight * raw.flowDistanceCost));
-    problem.score = score;
-    return score;
+    prepare(problem);
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(problem);
+    problem.score = calculator.score();
+    return *problem.score;
 }
 
 }  // namespace qap

@@ -137,8 +137,8 @@ PYBIND11_MODULE(_core, m) {
             "stores problem.score and sets problem.scored). Unassigned vertices "
             "(-1) follow the C++ rule: in no side.");
 
-    optimaru::python::bind_solver_config(
-            py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
+    opy::bind_own_moves(opy::bind_solver_config(
+                                py::class_<Solver::Config>(m, "SolverConfig", py::module_local())))
             .def(py::init<>())
             // Weight of the best-improvement descent. 0 = off.
             .def_readwrite("strategies.descent_weight", &Solver::Config::descent_weight)

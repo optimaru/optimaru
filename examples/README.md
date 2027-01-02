@@ -1,7 +1,8 @@
 # Examples
 
 One Jupyter notebook per use case, one for a problem of your own written in Python
-([`modeling.ipynb`](modeling.ipynb), see [Going further](#going-further)), two moves in C++ to load into the
+([`modeling.ipynb`](modeling.ipynb), see [Going further](#going-further)), four about [a cost or a move of your
+own](#a-cost-or-a-move-of-your-own), two moves in C++ to load into the
 installed package ([`moves/`](moves)) and one C++ program for contributors,
 [`extending/tutorial.cpp`](extending/tutorial.cpp) (see [Going further](#going-further)). Each notebook builds a fictional problem from Python objects, solves
 it with optimaru, draws the result, and then changes the rules to show what happens. The notebooks
@@ -87,6 +88,17 @@ explained notebook, and the others follow the same outline:
 | [Assembly-line balancing](assembly-line-balancing.ipynb) | How do you split ordered tasks across as few stations as possible? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/assembly-line-balancing.ipynb) |
 | [Quadratic assignment](quadratic-assignment.ipynb) | Where should each facility go, so that heavy flows travel short distances? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/quadratic-assignment.ipynb) |
 | [Max-cut](max-cut.ipynb) | How do you split a graph in two to maximize the weight of the edges between the sides? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/max-cut.ipynb) |
+
+### A cost or a move of your own
+
+The last column gives the results without the two, with the cost, and with the cost and the move, in the same time.
+
+| Notebook | The cost | The move | What they bring | |
+| --- | --- | --- | --- | --- |
+| [Wedding seating](custom-seating.ipynb) | Python | C++, loaded | parties that sit apart: 45 of 55, then 6 to 9, then none | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/custom-seating.ipynb) |
+| [A rota people can live with](custom-rota.ipynb) | Python, three of them | C++, loaded | single days on or off: 132, then 1, then none | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/custom-rota.ipynb) |
+| [Deliveries that save fuel](custom-delivery-fuel.ipynb) | Python | none needed | 5 to 8 % less weight moved over the distance | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/custom-delivery-fuel.ipynb) |
+| [Contributing a cost and a move](custom-contribution.ipynb) | C++, in a checkout of optimaru | C++, in the checkout | the seating problem again, with three new files in bin packing | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/custom-contribution.ipynb) |
 
 ## Going further
 

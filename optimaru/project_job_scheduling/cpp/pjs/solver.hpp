@@ -3,7 +3,9 @@
 
 #include <utility>
 
+#include "pjs/catalog/moves.hpp"
 #include "pjs/model/domain.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver_config.hpp"
@@ -11,7 +13,7 @@
 namespace pjs {
 
 // Solves a project job schedule with optimaru::Solver: the default constraints, a construction,
-// late acceptance with ruin and recreate and the serial schedule move.
+// late acceptance with ruin and recreate and the moves of move/custom/.
 class Solver {
 public:
     // Shared settings: optimaru/solver_config.hpp. history_length 0 = clamp(16 * allocationCount,
@@ -27,11 +29,12 @@ public:
         // so most uniform draws are wasted. 0 = off.
         double near_current_delay_probability = 0.85;
 
-        // SerialScheduleMove: change the order and place every allocation again in it.
-        bool serial_schedule_moves = true;
-        // The share of the steps left by the built-in strategies that the serial schedule move and
-        // the small moves divide equally (0.2: the move has a tenth of them). The move costs a few
-        // passes over the schedule.
+        // The moves of move/custom/, each with its own switch:
+        // own_moves.on<SerialScheduleMove>() = false.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
+        // The share of the steps left by the built-in strategies that these moves and the small
+        // moves divide equally (0.2: the serial schedule move has a tenth of them). That move costs
+        // a few passes over the schedule.
         double custom_move_probability = 0.2;
     };
 

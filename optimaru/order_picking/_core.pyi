@@ -254,7 +254,12 @@ class SolverConfig:
     class CustomMoves(_settings.CustomMoves):
         """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
         order_consolidate: bool
+        """OrderConsolidateMove: gather a split order onto one trolley, and move or swap whole orders once none is
+        split.
+        """
+        # End of scripts/catalog.py
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""

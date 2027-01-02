@@ -372,29 +372,31 @@ class SolverConfig:
     class CustomMoves(_settings.CustomMoves):
         """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
-        empty_container: bool
-        """EmptyContainerMove: move all items of one of the least filled containers into the others in a single
-        step. An item moves only where it and everything already there keep a place, within the weight limit and
-        without a new stacking or unloading violation.
-        """
         empty_container_candidates: int
         """EmptyContainerMove picks among this many least filled containers in use (3; 1 = always the least
         filled). Raises ValueError below 1.
         """
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
+        empty_container: bool
+        """EmptyContainerMove: move all items of one of the least filled containers into the others in a single step.
+        An item moves only where it and everything already there keep a place, within the weight limit and without a
+        new stacking or unloading violation.
+        """
         repack: bool
         """RepackPairMove: load the items of two containers in use again, group by group, every second time with an
-        empty container as a third. A group stays whole wherever a container has room for it. Made only when
-        every load comes out without a violation.
-        """
-        switch_container: bool
-        """SwitchContainerMove: move the load of one container into empty containers of another size or cost that
-        cost no more, as it is or split over several. Used only when the containers differ.
+        empty container as a third. A group stays whole wherever a container has room for it. Made only when every load
+        comes out without a violation.
         """
         stop_order: bool
-        """StopOrderMove: put a container's loading order back in stop blocks, the latest stop first, with one
-        change inside one block: an item moved, two swapped, or the block sorted by volume, height, base area,
-        depth or at random. Used only when at least two items have an unload_order.
+        """StopOrderMove: put a container's loading order back in stop blocks, the latest stop first, with one change
+        inside one block: an item moved, two swapped, or the block sorted by volume, height, base area, depth or at
+        random. Used only when at least two items have an unload_order.
         """
+        switch_container: bool
+        """SwitchContainerMove: move the load of one container into empty containers of another size or cost that cost
+        no more, as it is or split over several. Used only when the containers differ.
+        """
+        # End of scripts/catalog.py
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""

@@ -10,6 +10,7 @@ class WeeklyMinutesGapCost(_EsConstraint):
     """
 
     name = "weekly_minutes_gap_cost"
+    in_defaults = False
     label_en = "Weekly hours gap"
     label_ko = "주간 근무 시간 격차"
     description_en = (

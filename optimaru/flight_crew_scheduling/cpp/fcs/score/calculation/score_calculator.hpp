@@ -31,29 +31,16 @@ inline bool operator<(const Leg& a, const Leg& b) {
     return a.assignment < b.assignment;
 }
 
-// The full recompute: the final score of a default solve, and what the tests check the default
-// assembly against. Unassigned assignments (employee == -1) contribute nothing.
+// What the constraints need: the checks and the lookups, and the counts of an itinerary. And the
+// default score.
 //
-//   requiredSkillCost            assignments whose employee lacks the skill
-//   flightConflictCost           pairs of one employee's flights that overlap
-//                                (aStart < bEnd && bStart < aEnd)
-//   transferBetweenTwoFlightsCost
-//                                consecutive pairs (a, b) of one employee where a
-//                                lands at another airport than b leaves from
-//   employeeUnavailabilityCost   assignments on an unavailable day of the employee,
-//                                departure to arrival date inclusive
-//   firstAssignmentNotDepartingFromHomeCost
-//                                assignments at the employee's earliest departure
-//                                time that do not leave from home
-//   lastAssignmentNotArrivingAtHomeCost
-//                                assignments at the employee's latest departure
-//                                time that do not land at home
-//
-// (a, b) is consecutive when dep(a) < dep(b) and no third assignment c of the employee has dep(a)
-// <= dep(c) < dep(b): an `a` that shares its departure time starts no pair, while every tied b
-// counts.
+// Two assignments (a, b) of an employee are consecutive when dep(a) < dep(b) and no third one c has
+// dep(a) <= dep(c) < dep(b): an `a` that shares its departure time starts no pair, while every tied
+// b counts.
 class ScoreCalculator {
 public:
+    // The score of the default constraints, from nothing. Stored in schedule.score too. Unassigned
+    // assignments (employee == -1) contribute nothing.
     static Score score(FlightCrewSchedule& schedule);
 
     // Checks the schedule and fills its lookup tables (skill ids, unavailable days, days per

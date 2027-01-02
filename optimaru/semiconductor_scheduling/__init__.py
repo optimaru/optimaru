@@ -5,7 +5,7 @@ operations.
 The decisions are a machine option and a priority rank per operation, in one integer (``rank * K + slot``). A
 serial decoder turns them into the schedule, ``assignments``.
 
-At the default weights, hard is the sum of the 14 hard constraints and soft = -(preference + minimum batch fill
+At the default weights, hard is the sum of the hard constraints and soft = -(preference + minimum batch fill
 + load imbalance + 10 x weighted tardiness + cycle time + makespan). `constraint_info()` lists the constraints
 with their default levels and weights.
 
@@ -161,7 +161,7 @@ def solve(
     keywords override it. A time limit of 0 returns the start unchanged. ``stop_at_first_feasible`` stops as
     soon as hard is 0. ``on_new_best(step, score)`` is called on every new best solution.
 
-    ``constraints`` is the cost function (see `optimaru.semiconductor_scheduling.constraints`), None = the 20
+    ``constraints`` is the cost function (see `optimaru.semiconductor_scheduling.constraints`), None = the
     defaults. A model that sets a parameter whose costs the selection leaves out is refused with ValueError
     (`models.parameter_uses`).
     """
